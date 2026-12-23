@@ -1,0 +1,45 @@
+{
+  "name": "@campusos/mobile",
+  "version": "0.0.0",
+  "main": "index.ts",
+  "private": true,
+  "dependencies": {
+    "@campusos/api-contracts": "*",
+    "@react-navigation/native": "^7.5.5",
+    "@react-navigation/native-stack": "^7.22.0",
+    "@types/jest": "30.0.0",
+    "expo": "~58.1.4",
+    "expo-document-picker": "~58.0.5",
+    "expo-secure-store": "~58.0.4",
+    "expo-status-bar": "~58.0.6",
+    "jest": "~30.5.2",
+    "jest-expo": "~58.0.17",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0"
+  },
+  "devDependencies": {
+    "@testing-library/react-native": "^14.1.1",
+    "@types/react": "~19.3.0",
+    "react-test-renderer": "^19.3.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.12"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && jest"
+  },
+  "jest": {
+    "preset": "jest-expo",
+    "testMatch": [
+      "**/*.test.tsx"
+    ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/jest.setup.ts"
+    ]
+  }
+}

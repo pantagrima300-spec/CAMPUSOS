@@ -1,0 +1,23 @@
+{
+  "name": "campusos",
+  "private": true,
+  "description": "CampusOS monorepo: student-first academic workspace (web, mobile, Go API).",
+  "workspaces": [
+    "apps/web",
+    "apps/mobile",
+    "packages/api-contracts"
+  ],
+  "scripts": {
+    "web:dev": "npm run dev -w @campusos/web",
+    "web:build": "npm run build -w @campusos/web",
+    "mobile:start": "npm run start -w @campusos/mobile",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "overrides": {
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-test-renderer": "19.3.0"
+  }
+}

@@ -1,0 +1,111 @@
+@import "tailwindcss";
+@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/manrope";
+
+/* Dark mode is a class on <html> (set before first paint by the script in index.html). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * CampusOS design tokens (web), following the CampusOS Student Workspace design: DM Sans for text,
+ * Manrope for display headings, a violet brand, soft panels with hairline borders.
+ * Every colour below is a CSS variable with a light and a dark value, so all screens switch theme
+ * without per-component changes. Text/background pairs meet WCAG AA (4.5:1) in both themes.
+ * The mobile app mirrors these values in apps/mobile/src/theme.ts.
+ */
+:root {
+  --canvas: #f8f8fc;
+  --panel: #ffffff;
+  --ink: #19172a;
+  --muted: #625e75;
+  --line: #eae8f0;
+  --soft: #f5f4f9;
+  --brand: #6141ce;
+  --tint: #eee9ff;
+  --ok: #047857;
+  --ok-bg: #e3f6ef;
+  --warn: #a8480d;
+  --warn-bg: #fff0e5;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+  --elev: 0 1px 2px rgb(25 23 42 / 0.04), 0 4px 14px rgb(25 23 42 / 0.05);
+  color-scheme: light;
+}
+
+:root.dark {
+  --canvas: #13111c;
+  --panel: #1c1928;
+  --ink: #f5f1ff;
+  --muted: #bcb5d1;
+  --line: #363044;
+  --soft: #272238;
+  --brand: #bba8ff;
+  --tint: #342750;
+  --ok: #5eead4;
+  --ok-bg: #12332e;
+  --warn: #fdba74;
+  --warn-bg: #3a2616;
+  --danger: #fca5a5;
+  --danger-bg: #3d1d24;
+  --elev: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 14px rgb(0 0 0 / 0.25);
+  color-scheme: dark;
+}
+
+@theme {
+  --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Manrope Variable", "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--panel);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--muted);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-soft: var(--soft);
+  --color-tint: var(--tint);
+  --color-brand: var(--brand);
+  /* Existing class names keep working: -50 is the soft tint, -700 the readable brand text colour,
+     -600 the solid button colour (the same violet in both themes, with white text). */
+  --color-brand-50: var(--tint);
+  --color-brand-100: var(--tint);
+  --color-brand-600: #6948d8;
+  --color-brand-700: var(--brand);
+  --color-brand-hover: #5635c1;
+
+  --color-ok: var(--ok);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+
+  --radius-card: 16px;
+  --shadow-card: var(--elev);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

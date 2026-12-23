@@ -1,0 +1,39 @@
+# Local development services. Production deployment is documented in docs/deployment.md.
+# Usage: copy .env.example to .env, then `docker compose up -d db`
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-campusos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-campusos}
+    ports:
+      # Bound to loopback only so the dev database is not exposed to the network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - campusos_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-campusos} -d ${POSTGRES_DB:-campusos}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: ./services/api
+    profiles: ["api"] # `docker compose --profile api up` runs the API in a container
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      CAMPUSOS_ENV: development
+      DATABASE_URL: postgres://${POSTGRES_USER:-campusos}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-campusos}?sslmode=disable
+      API_HTTP_ADDR: ":8080"
+      API_AUTO_MIGRATE: "true"
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+    ports:
+      - "127.0.0.1:8080:8080"
+
+volumes:
+  campusos_pgdata:

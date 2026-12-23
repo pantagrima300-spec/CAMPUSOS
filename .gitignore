@@ -1,0 +1,35 @@
+# Secrets and local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+.expo/
+web-build/
+coverage/
+*.tsbuildinfo
+
+# Go
+*.exe
+*.test
+*.out
+/services/api/bin/
+/services/api/api
+
+# Editors / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# AI tooling working files
+.claude/
+
+# Local uploads / data
+/uploads/
+/data/

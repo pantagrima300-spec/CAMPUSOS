@@ -1,0 +1,122 @@
+[
+ {
+  "language": "python",
+  "category": "syntax_error",
+  "exception": "SyntaxError",
+  "source": "def f(:\n    pass\n",
+  "stderr": "  File \"/tmp\\main.py\", line 1\n    def f(:\n          ^\nSyntaxError: invalid syntax\n",
+  "exit": 1
+ },
+ {
+  "language": "python",
+  "category": "syntax_error",
+  "exception": "IndentationError",
+  "source": "def f():\npass\n",
+  "stderr": "  File \"/tmp\\main.py\", line 2\n    pass\n    ^^^^\nIndentationError: expected an indented block after function definition on line 1\n",
+  "exit": 1
+ },
+ {
+  "language": "python",
+  "category": "runtime_error",
+  "exception": "NameError",
+  "source": "print(totl)\n",
+  "stderr": "Traceback (most recent call last):\n  File \"/tmp\\main.py\", line 1, in <module>\n    print(totl)\n          ^^^^\nNameError: name 'totl' is not defined\n",
+  "exit": 1
+ },
+ {
+  "language": "python",
+  "category": "runtime_error",
+  "exception": "TypeError",
+  "source": "print('a' + 1)\n",
+  "stderr": "Traceback (most recent call last):\n  File \"/tmp\\main.py\", line 1, in <module>\n    print('a' + 1)\n          ~~~~^~~\nTypeError: can only concatenate str (not \"int\") to str\n",
+  "exit": 1
+ },
+ {
+  "language": "python",
+  "category": "runtime_error",
+  "exception": "IndexError",
+  "source": "a=[1,2]\nprint(a[5])\n",
+  "stderr": "Traceback (most recent call last):\n  File \"/tmp\\main.py\", line 2, in <module>\n    print(a[5])\n          ~^^^\nIndexError: list index out of range\n",
+  "exit": 1
+ },
+ {
+  "language": "python",
+  "category": "runtime_error",
+  "exception": "KeyError",
+  "source": "d={}\nprint(d['x'])\n",
+  "stderr": "Traceback (most recent call last):\n  File \"/tmp\\main.py\", line 2, in <module>\n    print(d['x'])\n          ~^^^^^\nKeyError: 'x'\n",
+  "exit": 1
+ },
+ {
+  "language": "python",
+  "category": "runtime_error",
+  "exception": "ZeroDivisionError",
+  "source": "n=int(input())\nprint(10//n)\n",
+  "stderr": "Traceback (most recent call last):\n  File \"/tmp\\main.py\", line 2, in <module>\n    print(10//n)\n          ~~^^~\nZeroDivisionError: division by zero\n",
+  "exit": 1
+ },
+ {
+  "language": "python",
+  "category": "runtime_error",
+  "exception": "ValueError",
+  "source": "print(int('abc'))\n",
+  "stderr": "Traceback (most recent call last):\n  File \"/tmp\\main.py\", line 1, in <module>\n    print(int('abc'))\n          ~~~^^^^^^^\nValueError: invalid literal for int() with base 10: 'abc'\n",
+  "exit": 1
+ },
+ {
+  "language": "python",
+  "category": "runtime_error",
+  "exception": "RecursionError",
+  "source": "def f(n):\n    return f(n+1)\nprint(f(0))\n",
+  "stderr": "Traceback (most recent call last):\n  File \"/tmp\\main.py\", line 3, in <module>\n    print(f(0))\n          ~^^^\n  File \"/tmp\\main.py\", line 2, in f\n    return f(n+1)\n  File \"/tmp\\main.py\", line 2, in f\n    return f(n+1)\n  File \"/tmp\\main.py\", line 2, in f\n    return f(n+1)\n  [Previous line repeated 996 more times]\nRecursionError: maximum recursion depth exceeded\n",
+  "exit": 1
+ },
+ {
+  "language": "python",
+  "category": "runtime_error",
+  "exception": "AttributeError",
+  "source": "x=5\nx.append(1)\n",
+  "stderr": "Traceback (most recent call last):\n  File \"/tmp\\main.py\", line 2, in <module>\n    x.append(1)\n    ^^^^^^^^\nAttributeError: 'int' object has no attribute 'append'\n",
+  "exit": 1
+ },
+ {
+  "language": "python",
+  "category": "runtime_error",
+  "exception": "EOFError",
+  "source": "x=input()\nprint(x)\n",
+  "stderr": "Traceback (most recent call last):\n  File \"/tmp\\main.py\", line 1, in <module>\n    x=input()\nEOFError: EOF when reading a line\n",
+  "exit": 1
+ },
+ {
+  "language": "javascript",
+  "category": "syntax_error",
+  "exception": "SyntaxError",
+  "source": "function f( {\n}\n",
+  "stderr": "/tmp\\main.js:3\n\n\n\nSyntaxError: Unexpected end of input\n    at wrapSafe (node:internal/modules/cjs/loader:1692:18)\n    at Module._compile (node:internal/modules/cjs/loader:1735:20)\n    at Object..js (node:internal/modules/cjs/loader:1893:10)\n    at Module.load (node:internal/modules/cjs/loader:1481:32)\n    at Module._load (node:internal/modules/cjs/loader:1300:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:328:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47\n\nNode.js v24.12.0\n",
+  "exit": 1
+ },
+ {
+  "language": "javascript",
+  "category": "runtime_error",
+  "exception": "ReferenceError",
+  "source": "console.log(totl);\n",
+  "stderr": "/tmp\\main.js:1\nconsole.log(totl);\n            ^\n\nReferenceError: totl is not defined\n    at Object.<anonymous> (/tmp\\main.js:1:13)\n    at Module._compile (node:internal/modules/cjs/loader:1761:14)\n    at Object..js (node:internal/modules/cjs/loader:1893:10)\n    at Module.load (node:internal/modules/cjs/loader:1481:32)\n    at Module._load (node:internal/modules/cjs/loader:1300:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:328:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47\n\nNode.js v24.12.0\n",
+  "exit": 1
+ },
+ {
+  "language": "javascript",
+  "category": "runtime_error",
+  "exception": "TypeError",
+  "source": "const a = undefined;\nconsole.log(a.length);\n",
+  "stderr": "/tmp\\main.js:2\nconsole.log(a.length);\n              ^\n\nTypeError: Cannot read properties of undefined (reading 'length')\n    at Object.<anonymous> (/tmp\\main.js:2:15)\n    at Module._compile (node:internal/modules/cjs/loader:1761:14)\n    at Object..js (node:internal/modules/cjs/loader:1893:10)\n    at Module.load (node:internal/modules/cjs/loader:1481:32)\n    at Module._load (node:internal/modules/cjs/loader:1300:12)\n    at TracingChannel.traceSync (node:diagnostics_channel:328:14)\n    at wrapModuleLoad (node:internal/modules/cjs/loader:245:24)\n    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:154:5)\n    at node:internal/main/run_main_module:33:47\n\nNode.js v24.12.0\n",
+  "exit": 1
+ },
+ {
+  "language": "javascript",
+  "category": "runtime_error",
+  "exception": "RangeError",
+  "source": "function f(n){ return f(n+1); }\nf(0);\n",
+  "stderr": "/tmp\\main.js:1\nfunction f(n){ return f(n+1); }\n               ^\n\nRangeError: Maximum call stack size exceeded\n    at f (/tmp\\main.js:1:16)\n    at f (/tmp\\main.js:1:23)\n    at f (/tmp\\main.js:1:23)\n    at f (/tmp\\main.js:1:23)\n    at f (/tmp\\main.js:1:23)\n    at f (/tmp\\main.js:1:23)\n    at f (/tmp\\main.js:1:23)\n    at f (/tmp\\main.js:1:23)\n    at f (/tmp\\main.js:1:23)\n    at f (/tmp\\main.js:1:23)\n\nNode.js v24.12.0\n",
+  "exit": 1
+ }
+]
