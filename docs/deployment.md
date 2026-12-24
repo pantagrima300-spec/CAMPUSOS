@@ -48,9 +48,36 @@ Without Coolify the same compose file builds and runs, but publishes no port, so
 in front of the `web` service.
 
 The `web` container is an nginx image built from `apps/web/Dockerfile` (context: repository root). `infra/nginx.conf`
-serves the static app, proxies `/api/` to `api:8080` with buffering off (assistant streaming) and WebSocket upgrade,
+serves the static app (a template: `PORT`, `DNS_RESOLVER` and `API_UPSTREAM` come from the environment, with Compose defaults set in the Dockerfile), proxies `/api/` to `api:8080` with buffering off (assistant streaming) and WebSocket upgrade,
 trusts `X-Forwarded-For` only from private addresses (Coolify's proxy) and **overwrites** it for the API with the real
 client address. Because nginx trusts private addresses, the real client address is only as trustworthy as Coolify's proxy: it must replace (not forward) a client-sent `X-Forwarded-For`, which Traefik does by default unless trusted forwarded-header ranges are configured (for example behind Cloudflare). Check this on the real host. The `Server: nginx` header is still sent (version hidden). Its security headers are the ones the Caddyfile used to send.
+
+## Railway (three services from this repository)
+
+Railway cannot build this repository as one app (it tried Railpack on the repository root and failed, which is expected
+for a monorepo). Create **three services in one project**, each with its own build:
+
+| Service | Source | Settings |
+|---|---|---|
+| `db` | Docker image `pgvector/pgvector:pg16` | add a **volume** mounted at `/var/lib/postgresql/data`; variables `POSTGRES_USER=campusos`, `POSTGRES_DB=campusos`, `POSTGRES_PASSWORD=<random>`, `PGDATA=/var/lib/postgresql/data/pgdata` |
+| `api` | this GitHub repo, **Root Directory `/services/api`** (Railway then uses its `Dockerfile`) | variables below |
+| `web` | this GitHub repo, **Root Directory `/`**, variable `RAILWAY_DOCKERFILE_PATH=apps/web/Dockerfile` | variables below; give it the public domain |
+
+`api` variables: `CAMPUSOS_ENV=production`, `DATABASE_URL=postgres://campusos:<POSTGRES_PASSWORD>@db.railway.internal:5432/campusos?sslmode=disable`,
+`JWT_SECRET=<random, 48+ bytes>`, `API_HTTP_ADDR=:8080`, `API_AUTO_MIGRATE=true`, `CORS_ALLOWED_ORIGINS=https://<the web service's public host>`,
+`AUDIT_RETENTION_DAYS=365`, and `TRUSTED_PROXY_CIDRS` (see the warning). No public domain for `api` or `db`.
+
+`web` variables: `API_UPSTREAM=http://api.railway.internal:8080` and `DNS_RESOLVER=[fd12::10] valid=5s ipv6=on`
+(Railway's private DNS; the value comes from Railway forum posts, not from its documentation, so check it against the
+current private-networking docs if the site returns 502). Leave `PORT` to Railway: nginx listens on it.
+
+**Warning, rate limiting:** the API must trust the address nginx connects from, or every student shares one rate-limit
+bucket. On Railway that private address range is not something I have verified. After the first deploy, log in from two
+different networks and confirm the API sees different client addresses (or set `TRUSTED_PROXY_CIDRS` to Railway's private range, never to
+`0.0.0.0/0`, which the API refuses).
+
+Not verified: all of the Railway wiring above (no Railway deployment has run yet), the pgvector image on Railway's volumes,
+and how much usage the three services consume against the trial credit.
 
 ## Why `TRUSTED_PROXY_CIDRS` matters
 

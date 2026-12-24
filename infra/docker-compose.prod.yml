@@ -74,6 +74,12 @@ services:
     networks: [internal]
     read_only: true
     tmpfs: [/tmp]
+    volumes:
+      # nginx writes its generated config here when it starts (see apps/web/Dockerfile); world-writable because the
+      # image runs as a non-root user. The rest of the filesystem stays read-only.
+      - type: tmpfs
+        target: /etc/nginx/conf.d
+        tmpfs: { size: 1048576, mode: 511 } # 511 = octal 0777
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
