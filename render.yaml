@@ -56,6 +56,9 @@ services:
     dockerContext: .
     healthCheckPath: /
     envVars:
-      - key: API_UPSTREAM
-        value: http://campusos-api:10000
+      - key: API_HOSTPORT # the API's private address, filled in by Render
+        fromService:
+          type: web
+          name: campusos-api
+          property: hostport
       # DNS_RESOLVER is left at its default (auto: the container's own resolver).

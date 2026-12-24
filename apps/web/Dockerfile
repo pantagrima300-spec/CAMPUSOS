@@ -17,7 +17,8 @@ FROM nginxinc/nginx-unprivileged:stable-alpine
 ENV PORT=8080 \
     DNS_RESOLVER="auto" \
     API_UPSTREAM="http://api:8080"
-COPY apps/web/docker-entrypoint.d/15-resolver.envsh /docker-entrypoint.d/15-resolver.envsh
+# --chmod: the nginx entrypoint ignores .envsh files that are not executable, and git does not keep that bit on every platform.
+COPY --chmod=755 apps/web/docker-entrypoint.d/15-resolver.envsh /docker-entrypoint.d/15-resolver.envsh
 COPY infra/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /src/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

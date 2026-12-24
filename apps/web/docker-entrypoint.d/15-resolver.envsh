@@ -7,3 +7,9 @@ if [ "${DNS_RESOLVER:-auto}" = "auto" ]; then
   export DNS_RESOLVER="${ns:-127.0.0.11} valid=10s ipv6=off"
   echo "15-resolver.envsh: using resolver $DNS_RESOLVER"
 fi
+
+# API_HOSTPORT (host:port, e.g. injected by Render from the API service) wins over API_UPSTREAM.
+if [ -n "${API_HOSTPORT:-}" ]; then
+  export API_UPSTREAM="http://$API_HOSTPORT"
+  echo "15-resolver.envsh: API upstream $API_UPSTREAM"
+fi
