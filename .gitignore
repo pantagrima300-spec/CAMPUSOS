@@ -40,3 +40,6 @@ backups/
 .verify-api.log
 infra/prod.env
 explain.log
+
+# Local demo state (scripts/demo.ps1)
+.demo/

@@ -702,6 +702,8 @@ CAMPUSOS/
 
 The instructions below provide the development workflow structure. Exact commands must be checked against the repository's package scripts, Go modules, Docker configuration and migration tooling before being treated as verified.
 
+**Quickest way to run it on one Windows computer:** `scripts\demo.ps1` starts the database, API and website (see [docs/demo.md](docs/demo.md)); `scripts\demo-stop.ps1` stops them.
+
 ## Prerequisites
 
 Potential development requirements:
