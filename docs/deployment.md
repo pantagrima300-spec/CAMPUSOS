@@ -1,13 +1,13 @@
 # Deployment guide (Evolution Phase 8, slice B)
 
-Target assumed (the default chosen for this project): **one Linux VM running Docker Compose**, with Caddy in front for
-TLS. Nothing here has been run on a real server yet. The table says exactly what has and has not been checked.
+Target assumed (the default chosen for this project): **one Linux VM running Docker Compose**, behind **Coolify's proxy** (Traefik)
+for TLS (Caddy was removed). Nothing here has been run on a real server yet. The table says exactly what has and has not been checked.
 
 | Item | Status |
 |---|---|
 | `infra/docker-compose.prod.yml` parses (`docker compose config`) | verified |
 | API image builds (`services/api/Dockerfile`, non-root, distroless) | **not rebuilt in this slice**; `go build` of the same code passes |
-| Caddy, TLS issuance, the Caddyfile, `https://` end to end | **not run** (needs a host name and downloading the Caddy image) |
+| Coolify proxy, TLS issuance, `https://` end to end, the `web` (nginx) image build and `infra/nginx.conf` | **not run** (needs a host, a domain and downloading the node and nginx images). The earlier Caddy run (below) no longer applies to this layout |
 | Reverse-proxy client-IP handling (`TRUSTED_PROXY_CIDRS`) | unit tested; **not tested behind a real proxy** |
 | Production refusal of placeholder secrets | unit tested |
 | Backup and restore drill | **run** against the development and test databases; the CI step is written but has not run on GitHub yet (see below) |
@@ -16,34 +16,43 @@ TLS. Nothing here has been run on a real server yet. The table says exactly what
 ## Layout
 
 ```
-internet ──443──▶ Caddy ──┬─ /api/*  ─▶ api:8080 ──▶ db (PostgreSQL 16 + pgvector, no published port)
-                          └─ /*      ─▶ static files from apps/web/dist
+internet ──443──▶ Coolify proxy (Traefik, TLS) ──▶ web:8080 (nginx) ──┬─ /api/*  ─▶ api:8080 ──▶ db (PostgreSQL 16 + pgvector, no published port)
+                                                                      └─ /*      ─▶ static files built into the web image
 code-runner: a separate host, reached over https by the API (never in this compose file)
 ```
 
 The code-runner starts containers for untrusted code, which needs a Docker daemon (root-equivalent). Keep it off the
 machine that holds the database. It is optional: without `RUNNER_URL` the Coding Arena refuses to run code.
 
-## First deployment
+## First deployment with Coolify
 
-1. Install Docker Engine and the compose plugin. Open ports 80 and 443 only.
-2. `cp infra/prod.env.example infra/prod.env` and fill it in. Generate secrets with `openssl rand -base64 48`. The API
-   **refuses to start** in production if `JWT_SECRET` or `RUNNER_TOKEN` is a placeholder (contains words such as
-   `replace`, `example`, `password`) or has fewer than 16 distinct characters. That is a guard against copied example
-   values, not proof of randomness.
-3. `npm ci && npm run web:build` (the web app is static files in `apps/web/dist`).
-4. Migrate, then start:
-   ```
-   docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env run --rm migrate
-   docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env up -d
-   ```
-   Migrations are a separate, deliberate step (`API_AUTO_MIGRATE=false`). Before a release that adds a migration, take a
-   backup first.
-5. Check `https://<SITE_ADDRESS>/api/v1/health`.
+1. A Linux server with Coolify installed (follow Coolify's own install docs) and a domain whose DNS A record points at it.
+2. In Coolify: New Resource, Public/Private repository, `pantagrima300-spec/CAMPUSOS`, branch `main`, build pack
+   **Docker Compose**, compose file `/infra/docker-compose.prod.yml`.
+3. Domains: on the **web** service set `https://<your host>:8080` (the `:8080` tells Coolify which container port to
+   route to). Leave `api` and `db` without a domain: they must stay private.
+4. Environment variables (Coolify's panel; never in the repository, never in chat). Generate secrets with
+   `openssl rand -base64 48`:
+   `SITE_ADDRESS` (the host name only, no `https://`), `POSTGRES_PASSWORD`, `JWT_SECRET`, `AUDIT_RETENTION_DAYS`,
+   `API_AUTO_MIGRATE=true` for the first deploy and for releases with migrations (one instance only), optional
+   `AI_API_KEY`, `RUNNER_URL`, `RUNNER_TOKEN`. The API **refuses to start** in production if `JWT_SECRET` or
+   `RUNNER_TOKEN` is a placeholder (words such as `replace`, `example`, `password`) or has fewer than 16 distinct
+   characters. That guards against copied examples, not against weak randomness.
+5. Deploy. Check `https://<host>/api/v1/health` (should report `database: ok`), then sign up in the browser.
+6. Take a backup before any release that adds a migration (see below). Run it with the db container name that
+   `docker ps` shows on the server.
+
+Without Coolify the same compose file builds and runs, but publishes no port, so you would need your own TLS proxy
+in front of the `web` service.
+
+The `web` container is an nginx image built from `apps/web/Dockerfile` (context: repository root). `infra/nginx.conf`
+serves the static app, proxies `/api/` to `api:8080` with buffering off (assistant streaming) and WebSocket upgrade,
+trusts `X-Forwarded-For` only from private addresses (Coolify's proxy) and **overwrites** it for the API with the real
+client address. Its security headers are the ones the Caddyfile used to send.
 
 ## Why `TRUSTED_PROXY_CIDRS` matters
 
-Behind Caddy every request reaches the API from the proxy's address. The rate limiters key on the client address, so
+Behind the web container every request reaches the API from that container's address. The rate limiters key on the client address, so
 without this setting **all students would share one bucket**, and the login limit (0.5 per second, burst 10) would lock
 everyone out together. The compose file gives the internal network a fixed subnet and tells the API to trust it. The API
 reads `X-Forwarded-For` from the right, skipping trusted addresses, and ignores the header entirely from any other peer,
@@ -89,6 +98,8 @@ integration (secrets live in `infra/prod.env` on the host, file mode 600), no au
 The API image now also contains `/pdfworker` and sets `PDF_WORKER_PATH=/pdfworker`. When running the API outside Docker, build it (`go build -o pdfworker ./cmd/pdfworker` in `services/api`) and set `PDF_WORKER_PATH`; otherwise parsing runs inside the API process and production logs a warning. The compose file caps the API container at 3 GiB memory and 256 processes.
 
 ## Production stack: first real run (2026-12-24, local machine)
+**Historical (Caddy layout, now replaced by Coolify's proxy + nginx; the API, database and hardening results still apply, the proxy and TLS results do not).**
+
 Run once on a development PC with `SITE_ADDRESS=localhost` (Caddy's internal CA), throwaway secrets, project name `campusos-prod`; torn down afterwards (volumes, secrets and backup deleted). This is a smoke test of the files in `infra/`, not a production deployment.
 
 **Verified working**

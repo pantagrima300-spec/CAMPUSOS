@@ -595,7 +595,7 @@ Limitations: OCR never run against a real provider (quality unverified); scans a
 - The draft is not trusted: citations are validated only once the answer is complete, so the grounding guarantee is unchanged. The cost is that `[n]` markers appear only at the end.
 - Stop, a dropped connection or a provider failure saves nothing and does not use up a question (the stored question is removed). A student could start and stop repeatedly to make the provider do unpaid-for work; the existing per-student ask rate limit bounds that, but it is not a cost cap.
 - The API's 60 s write timeout is lifted for this response only (3 minutes, the model call itself is capped at 90 s).
-- `infra/Caddyfile` sets `flush_interval -1` for `/api/*` so the proxy does not buffer events.
+- `infra/nginx.conf` sets `proxy_buffering off` for `/api/` so the proxy does not buffer events (this replaced the Caddyfile's `flush_interval -1` when Caddy was removed for Coolify).
 
 **Tested:** provider event parser (normal, split pieces, overload, errors, early end, garbage, cancellation, consumer failure, no provider text in errors); end-to-end with a scripted streaming model against PostgreSQL (event order, reconciled citations, provider failure, deterministic no-evidence answer, JSON errors before streaming, privacy of conversations and documents, Stop cancels the model call and leaves no message and no quota use); web parser (chunks split inside a multi-byte character, CRLF, no trailing blank line, errors) and the chat screen (draft, Stop, failure, cut-off stream).
 

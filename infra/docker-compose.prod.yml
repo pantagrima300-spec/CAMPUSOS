@@ -1,10 +1,11 @@
-# Single-VM production stack: Caddy (TLS, static web app, reverse proxy) -> API -> PostgreSQL.
-# NOT exercised end to end on a real host yet; see docs/deployment.md for what has and has not been verified.
+# Production stack for Coolify: web (nginx: static app + /api proxy) -> API -> PostgreSQL.
+# TLS and the public domain are handled by Coolify's proxy (Traefik), which routes to the `web` service on
+# port 8080. Nothing in this file publishes a host port. See docs/deployment.md (Coolify) for the steps.
+# NOT exercised end to end on a real host yet; docs/deployment.md lists what has and has not been verified.
 #
-#   cp infra/prod.env.example infra/prod.env      # then fill in real values; never commit prod.env
-#   npm ci && npm run web:build                    # produces apps/web/dist, served read-only by Caddy
+# Without Coolify (for a local check), build from the repository root:
 #   docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env run --rm migrate
-#   docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env up -d
+#   docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env up -d --build
 #
 # The code-runner is deliberately NOT part of this stack: it needs access to a Docker daemon, which is
 # root-equivalent. Run it on a separate host (docs/deployment.md) and point RUNNER_URL at it over https.
@@ -49,10 +50,10 @@ services:
     environment:
       <<: *apienv
       API_HTTP_ADDR: ":8080"
-      API_AUTO_MIGRATE: "false" # migrations are a separate, deliberate step
-      # Behind Caddy every request arrives from the proxy. Trusting its network lets the rate limiters see the
+      API_AUTO_MIGRATE: ${API_AUTO_MIGRATE:-false} # false: migrate by hand. In Coolify set true (single instance), see docs/deployment.md
+      # Behind the web container every /api request arrives from it. Trusting its network lets the rate limiters see the
       # real student address from X-Forwarded-For; without this all students would share one limit.
-      TRUSTED_PROXY_CIDRS: 172.28.0.0/24
+      TRUSTED_PROXY_CIDRS: 172.28.0.0/24 # the internal network: nginx overwrites X-Forwarded-For with the real address
       AI_API_KEY: ${AI_API_KEY:-}
       RUNNER_URL: ${RUNNER_URL:-}
       RUNNER_TOKEN: ${RUNNER_TOKEN:-}
@@ -64,26 +65,23 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
 
-  caddy:
-    image: caddy:2
+  web:
+    build: { context: .., dockerfile: apps/web/Dockerfile }
     restart: unless-stopped
     depends_on: [api]
-    ports: ["80:80", "443:443"]
-    environment:
-      SITE_ADDRESS: ${SITE_ADDRESS}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ../apps/web/dist:/srv:ro
-      - caddy_data:/data
-    networks: [internal, public]
+    # No ports: in Coolify set this service's domain to https://<your host>:8080 and Coolify's proxy routes to it.
+    expose: ["8080"]
+    networks: [internal]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
 networks:
   internal:
     # A fixed subnet so the API can be told which addresses are its reverse proxy (TRUSTED_PROXY_CIDRS).
     ipam:
       config: [{ subnet: 172.28.0.0/24 }]
-  public: {}
 
 volumes:
   pgdata:
-  caddy_data:

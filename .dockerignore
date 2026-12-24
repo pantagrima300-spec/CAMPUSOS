@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+!.env.example
+infra/prod.env
+**/node_modules
+**/dist
+**/.expo
+apps/mobile
+services
+docs
