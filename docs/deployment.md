@@ -52,6 +52,25 @@ serves the static app (a template: `PORT`, `DNS_RESOLVER` and `API_UPSTREAM` com
 trusts `X-Forwarded-For` only from private addresses (Coolify's proxy) and **overwrites** it for the API with the real
 client address. Because nginx trusts private addresses, the real client address is only as trustworthy as Coolify's proxy: it must replace (not forward) a client-sent `X-Forwarded-For`, which Traefik does by default unless trusted forwarded-header ranges are configured (for example behind Cloudflare). Check this on the real host. The `Server: nginx` header is still sent (version hidden). Its security headers are the ones the Caddyfile used to send.
 
+## Render (free-plan test deployment, `render.yaml`)
+
+Deployed on 2026-12-24 from `render.yaml` as a Blueprint: free Postgres 16 (`campusos-db`), the API as a free web service
+(`campusos-api`) and the nginx web image (`campusos-web`), all in Singapore. **What was verified on that deployment:** the
+27 migrations (including the pgvector one) apply on Render's Postgres; `/api/v1/health` through the web service reports
+`database: ok`; the login page loads over https with the security headers; the browser console showed one real CSP defect
+(`font-src`), fixed afterwards.
+
+Limits of this setup, all Render's free-plan rules: free web services sleep after 15 minutes idle (about a minute to wake);
+free Postgres **expires 30 days after creation** (this one: 2027-01-23) and is 1 GB; free instance hours are shared with the
+other services in the workspace (750 per month); a free web service **cannot receive private-network traffic**, so nginx
+reaches the API by its public https address and the API is also reachable directly at its onrender.com address.
+
+**Rate limiting is shared on this setup.** Requests reach the API from the web service's one outbound address, so every
+student counts against the same per-address limits (login: 0.5 per second, burst 10). Fine for a demo with a few people; for a
+class, use paid plans with the API as a private service (`type: pserv`, `API_HOSTPORT`) so the API sees real client
+addresses. Not verified: the room WebSocket and assistant streaming through Render's edge, sign-up and sign-in on this
+deployment, and the `TRUSTED_PROXY_CIDRS` value for Render's network.
+
 ## Railway (three services from this repository)
 
 Railway cannot build this repository as one app (it tried Railpack on the repository root and failed, which is expected
