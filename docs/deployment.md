@@ -7,7 +7,9 @@ for TLS (Caddy was removed). Nothing here has been run on a real server yet. The
 |---|---|
 | `infra/docker-compose.prod.yml` parses (`docker compose config`) | verified |
 | API image builds (`services/api/Dockerfile`, non-root, distroless) | **not rebuilt in this slice**; `go build` of the same code passes |
-| Coolify proxy, TLS issuance, `https://` end to end, the `web` (nginx) image build and `infra/nginx.conf` | **not run** (needs a host, a domain and downloading the node and nginx images). The earlier Caddy run (below) no longer applies to this layout |
+| `web` image build (`apps/web/Dockerfile`) and `nginx -t` | **run locally** (Docker, 2026-12-24) |
+| nginx behaviour with a stub API on a private network: `/api/` proxied with the path unchanged, SPA fallback, security headers, immutable asset caching, read-only container with all capabilities dropped, 502 while the API is down and 200 again after it is recreated | **run locally** |
+| Coolify proxy, TLS issuance, `https://` end to end, real API behind nginx, assistant streaming and the room WebSocket through nginx, `X-Forwarded-For` as Coolify's proxy sends it | **not run** (needs a host and a domain). The earlier Caddy run (below) no longer applies to this layout |
 | Reverse-proxy client-IP handling (`TRUSTED_PROXY_CIDRS`) | unit tested; **not tested behind a real proxy** |
 | Production refusal of placeholder secrets | unit tested |
 | Backup and restore drill | **run** against the development and test databases; the CI step is written but has not run on GitHub yet (see below) |
@@ -48,7 +50,7 @@ in front of the `web` service.
 The `web` container is an nginx image built from `apps/web/Dockerfile` (context: repository root). `infra/nginx.conf`
 serves the static app, proxies `/api/` to `api:8080` with buffering off (assistant streaming) and WebSocket upgrade,
 trusts `X-Forwarded-For` only from private addresses (Coolify's proxy) and **overwrites** it for the API with the real
-client address. Its security headers are the ones the Caddyfile used to send.
+client address. Because nginx trusts private addresses, the real client address is only as trustworthy as Coolify's proxy: it must replace (not forward) a client-sent `X-Forwarded-For`, which Traefik does by default unless trusted forwarded-header ranges are configured (for example behind Cloudflare). Check this on the real host. The `Server: nginx` header is still sent (version hidden). Its security headers are the ones the Caddyfile used to send.
 
 ## Why `TRUSTED_PROXY_CIDRS` matters
 
