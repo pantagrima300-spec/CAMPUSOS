@@ -18,8 +18,7 @@ services:
     region: singapore
     plan: starter
     dockerfilePath: ./services/api/Dockerfile
-    dockerContext: ./services/api
-    healthCheckPath: /healthz
+    dockerContext: ./services/api # (a private service cannot have a Render health check path)
     envVars:
       - key: CAMPUSOS_ENV
         value: production
