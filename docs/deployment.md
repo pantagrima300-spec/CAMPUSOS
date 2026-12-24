@@ -120,4 +120,4 @@ Run once on a development PC with `SITE_ADDRESS=localhost` (Caddy's internal CA)
 - WebSocket (room chat) through Caddy; real certificate issuance (ACME) for a public name; HTTP/3; behaviour under load; the code-runner (not part of this stack by design); AI provider paths; the CI workflow (never run on GitHub).
 - With a single client address the test cannot show whether the rate limiter keys on the real client or on the proxy; only that spoofing does not help and that the trusted range matches Caddy's address.
 - The compose file's `name: campusos` collides with the development project of the same name on one machine (`campusos-db-1`); I ran it with `-p campusos-prod`. Use a distinct project name if both live on the same Docker host.
-- Docker images pulled for this run (golang:1.27-alpine, distroless static, caddy:2) remain in the local image cache.
+- Docker images pulled for this run (golang:1.27.5-alpine, distroless static, caddy:2) remain in the local image cache.
