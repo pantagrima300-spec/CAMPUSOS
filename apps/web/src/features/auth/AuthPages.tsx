@@ -89,7 +89,7 @@ export function RegisterPage() {
           label="Password"
           type="password"
           autoComplete="new-password"
-          hint="At least 10 characters. A few random words work well."
+          hint="At least 8 characters. A few random words work well."
           error={errors.password?.message}
           {...register("password")}
         />

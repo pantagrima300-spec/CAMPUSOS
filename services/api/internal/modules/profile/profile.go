@@ -61,7 +61,13 @@ type Store interface {
 	UpsertWorkspace(ctx context.Context, userID string, in WorkspaceInput) error
 }
 
-type Handler struct{ store Store }
+type Handler struct {
+	store Store
+	extra func(chi.Router)
+}
+
+// WithRoutes lets another module add routes under /me (account deletion and export) without a second mount.
+func (h *Handler) WithRoutes(fn func(chi.Router)) *Handler { h.extra = fn; return h }
 
 func NewHandler(s Store) *Handler { return &Handler{store: s} }
 
@@ -71,6 +77,9 @@ func (h *Handler) Routes() http.Handler {
 	r.Get("/", h.get)
 	r.Patch("/", h.patch)
 	r.Put("/workspace", h.putWorkspace)
+	if h != nil && h.extra != nil { // h is nil in tests that mount no profile
+		h.extra(r)
+	}
 	return r
 }
 

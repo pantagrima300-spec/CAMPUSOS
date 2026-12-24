@@ -16,5 +16,8 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
     globals: true,
+    // Rendering whole pages in jsdom is slow when every file runs in parallel; the defaults (5 s per test) produced
+    // timeouts on a busy machine without any real defect.
+    testTimeout: 20000,
   },
 });

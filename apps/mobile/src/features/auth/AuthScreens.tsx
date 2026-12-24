@@ -94,7 +94,7 @@ export function RegisterScreen({ navigation }: NativeStackScreenProps<AuthStackP
         {banner && <ErrorBanner message={banner} />}
         <TextField label="Name" value={name} onChangeText={setName} error={errors.display_name} autoComplete="name" textContentType="name" />
         <TextField label="Email" value={email} onChangeText={setEmail} error={errors.email} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" autoCorrect={false} />
-        <TextField label="Password" value={password} onChangeText={setPassword} error={errors.password} hint="At least 10 characters. A few random words work well." secureTextEntry autoComplete="new-password" textContentType="newPassword" />
+        <TextField label="Password" value={password} onChangeText={setPassword} error={errors.password} hint="At least 8 characters. A few random words work well." secureTextEntry autoComplete="new-password" textContentType="newPassword" />
         <Button title="Create account" onPress={() => void submit()} loading={busy} />
       </Card>
       <LinkButton title="Already have an account? Sign in" onPress={() => navigation.navigate("Login")} />

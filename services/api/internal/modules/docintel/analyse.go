@@ -16,13 +16,18 @@ import (
 const EngineVersion = "1.0"
 
 const (
-	FlagLowText   = "low_text"
-	FlagGarbled   = "garbled"
-	FlagTable     = "table_suspected"
-	FlagMath      = "math_suspected"
-	FlagFigure    = "figure_suspected"
-	maxHeadings   = 200
-	maxHeadingLen = 80
+	FlagLowText = "low_text"
+	FlagGarbled = "garbled"
+	FlagTable   = "table_suspected"
+	FlagMath    = "math_suspected"
+	FlagFigure  = "figure_suspected"
+	// FlagOCR marks a page whose text was transcribed by an AI vision model. The readability score cannot say
+	// whether the transcription is right, so every such page is flagged for the student to check.
+	FlagOCR = "ocr_unverified"
+
+	MethodOCRVision = "ocr_vision"
+	maxHeadings     = 200
+	maxHeadingLen   = 80
 )
 
 type PageInfo struct {
@@ -46,6 +51,14 @@ var (
 // garble is the share of characters that are neither letters, digits, punctuation, symbols nor spaces
 // (this includes U+FFFD). It measures "does this look like readable text", not whether the text is correct.
 func AnalysePage(number int, text, method string) PageInfo {
+	p := analysePage(number, text, method)
+	if method == MethodOCRVision {
+		p.Flags = append(p.Flags, FlagOCR)
+	}
+	return p
+}
+
+func analysePage(number int, text, method string) PageInfo {
 	p := PageInfo{Number: number, Method: method, Flags: []string{}}
 	total, garble := 0, 0
 	for _, r := range text {

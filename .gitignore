@@ -33,3 +33,10 @@ Thumbs.db
 # Local uploads / data
 /uploads/
 /data/
+
+# Database dumps hold every student's data
+backups/
+*.dump
+.verify-api.log
+infra/prod.env
+explain.log

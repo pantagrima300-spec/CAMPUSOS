@@ -1,6 +1,6 @@
 import { sessionSchema, type Session } from "@campusos/api-contracts";
 import type { ZodType } from "zod";
-import { ApiRequestError, http, httpBlob, type HttpOptions } from "./http";
+import { ApiRequestError, http, httpBlob, httpStream, type HttpOptions, type SseEvent } from "./http";
 
 /**
  * The access token lives only in memory (never localStorage), so an XSS bug
@@ -56,5 +56,17 @@ export async function authedDownload(path: string): Promise<Blob> {
     const s = await refreshSession();
     if (!s) throw e;
     return httpBlob(path, accessToken);
+  }
+}
+
+/** Authenticated event-stream POST (refreshes once on 401 before any event has been read, like authedHttp). */
+export async function authedStream(path: string, body: unknown, signal: AbortSignal | undefined, onEvent: (e: SseEvent) => void): Promise<void> {
+  try {
+    return await httpStream(path, body, { token: accessToken, signal }, onEvent);
+  } catch (e) {
+    if (!(e instanceof ApiRequestError) || e.status !== 401) throw e;
+    const s = await refreshSession();
+    if (!s) throw e;
+    return httpStream(path, body, { token: accessToken, signal }, onEvent);
   }
 }

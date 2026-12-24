@@ -145,4 +145,22 @@ describe("Assistant", () => {
     await waitFor(() => expect(api.count(`DELETE /assistant/documents/${DOC}`)).toBe(1));
     alert.mockRestore();
   });
+
+  it("confirms before sending a scan to OCR, then sends the explicit confirmation", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const api = await open({
+      "GET /assistant/status": () => ({ body: status({ ocr: true, ocr_max_pages: 20, ocr_pages_left: 40 }) }),
+      "GET /assistant/documents": () => ({ body: { items: [doc({ needs_ocr: true, has_original: true, page_count: 3, chunk_count: 0 })] } }),
+      [`POST /assistant/documents/${DOC}/reprocess`]: () => ({ body: { ...doc({ text_source: "ocr_vision" }), warning: "Transcribed by an AI vision model." } }),
+    });
+    expect(await screen.findByText(/no text yet/i)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Reprocess" })).toBeNull();
+    await fireEvent.press(await screen.findByRole("link", { name: "Read with OCR" }));
+    expect(api.count(`POST /assistant/documents/${DOC}/reprocess`)).toBe(0);
+    const buttons = alert.mock.calls[0]![2]!;
+    buttons.find((b) => b.text === "Send and read")!.onPress!();
+    await waitFor(() => expect(api.count(`POST /assistant/documents/${DOC}/reprocess`)).toBe(1));
+    expect(api.calls.find((c) => c.key === `POST /assistant/documents/${DOC}/reprocess`)!.body).toEqual({ method: "ocr", confirm_external: true });
+    alert.mockRestore();
+  });
 });

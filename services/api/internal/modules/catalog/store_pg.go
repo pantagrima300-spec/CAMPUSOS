@@ -15,12 +15,14 @@ func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
 var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-func (s *PGStore) SearchUniversities(ctx context.Context, q string, limit int) ([]University, error) {
+func (s *PGStore) SearchUniversities(ctx context.Context, f UniFilter, limit int) ([]University, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id::text, name, slug, COALESCE(country, ''), source, verified
+		`SELECT id::text, name, slug, COALESCE(country, ''), COALESCE(state, ''), source, verified
 		   FROM universities
-		  WHERE $1 = '' OR name ILIKE '%' || $1 || '%' ESCAPE '\'
-		  ORDER BY verified DESC, name LIMIT $2`, likeEscaper.Replace(q), limit)
+		  WHERE ($1 = '' OR name ILIKE '%' || $1 || '%' ESCAPE '\')
+		    AND ($2 = '' OR country = $2)
+		    AND ($3 = '' OR state = $3 OR (COALESCE(state, '') = '' AND $2 <> ''))
+		  ORDER BY (CASE WHEN $3 <> '' AND state = $3 THEN 0 ELSE 1 END), verified DESC, name LIMIT $4`, likeEscaper.Replace(f.Q), f.Country, f.State, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +30,7 @@ func (s *PGStore) SearchUniversities(ctx context.Context, q string, limit int) (
 	var out []University
 	for rows.Next() {
 		var u University
-		if err := rows.Scan(&u.ID, &u.Name, &u.Slug, &u.Country, &u.Source, &u.Verified); err != nil {
+		if err := rows.Scan(&u.ID, &u.Name, &u.Slug, &u.Country, &u.State, &u.Source, &u.Verified); err != nil {
 			return nil, err
 		}
 		out = append(out, u)
@@ -36,14 +38,39 @@ func (s *PGStore) SearchUniversities(ctx context.Context, q string, limit int) (
 	return out, rows.Err()
 }
 
-func (s *PGStore) CreateUniversity(ctx context.Context, userID, name, slug, country string) (University, bool, error) {
+func (s *PGStore) Countries(ctx context.Context) ([]Place, error) {
+	return s.places(ctx, `SELECT country, count(*) FROM universities WHERE country IS NOT NULL AND country <> '' GROUP BY country ORDER BY country`)
+}
+
+func (s *PGStore) States(ctx context.Context, country string) ([]Place, error) {
+	return s.places(ctx, `SELECT state, count(*) FROM universities WHERE country = $1 AND state IS NOT NULL AND state <> '' GROUP BY state ORDER BY state`, country)
+}
+
+func (s *PGStore) places(ctx context.Context, sql string, args ...any) ([]Place, error) {
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Place
+	for rows.Next() {
+		var p Place
+		if err := rows.Scan(&p.Name, &p.Count); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+func (s *PGStore) CreateUniversity(ctx context.Context, userID, name, slug, country, state string) (University, bool, error) {
 	var u University
 	err := s.pool.QueryRow(ctx,
-		`INSERT INTO universities (name, slug, country, source, created_by)
-		 VALUES ($1, $2, NULLIF($3, ''), 'student', $4::uuid)
+		`INSERT INTO universities (name, slug, country, state, source, created_by)
+		 VALUES ($1, $2, NULLIF($3, ''), NULLIF($5, ''), 'student', $4::uuid)
 		 ON CONFLICT (slug) DO NOTHING
-		 RETURNING id::text, name, slug, COALESCE(country, ''), source, verified`, name, slug, country, userID).
-		Scan(&u.ID, &u.Name, &u.Slug, &u.Country, &u.Source, &u.Verified)
+		 RETURNING id::text, name, slug, COALESCE(country, ''), COALESCE(state, ''), source, verified`, name, slug, country, userID, state).
+		Scan(&u.ID, &u.Name, &u.Slug, &u.Country, &u.State, &u.Source, &u.Verified)
 	if err == nil {
 		return u, true, nil
 	}
@@ -51,8 +78,8 @@ func (s *PGStore) CreateUniversity(ctx context.Context, userID, name, slug, coun
 		return u, false, err
 	}
 	err = s.pool.QueryRow(ctx,
-		`SELECT id::text, name, slug, COALESCE(country, ''), source, verified FROM universities WHERE slug = $1`, slug).
-		Scan(&u.ID, &u.Name, &u.Slug, &u.Country, &u.Source, &u.Verified)
+		`SELECT id::text, name, slug, COALESCE(country, ''), COALESCE(state, ''), source, verified FROM universities WHERE slug = $1`, slug).
+		Scan(&u.ID, &u.Name, &u.Slug, &u.Country, &u.State, &u.Source, &u.Verified)
 	return u, false, err
 }
 

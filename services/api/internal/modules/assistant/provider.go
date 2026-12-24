@@ -32,6 +32,20 @@ type GenRequest struct {
 	System    string
 	Messages  []Msg
 	MaxTokens int
+	Tools     []Tool // optional: actions the model may propose (it never runs them)
+}
+
+// Tool describes one action the model may propose. Schema is a JSON Schema object for its input.
+type Tool struct {
+	Name        string
+	Description string
+	Schema      map[string]any
+}
+
+// ToolCall is one proposal from the model. Input is untrusted JSON and is validated before anything is stored.
+type ToolCall struct {
+	Name  string
+	Input json.RawMessage
 }
 
 type GenResult struct {
@@ -39,7 +53,23 @@ type GenResult struct {
 	Model        string
 	InputTokens  int
 	OutputTokens int
+	ToolCalls    []ToolCall
 }
+
+// ToolCapable is implemented by generators that can return tool calls. Without it the assistant never
+// offers actions.
+type ToolCapable interface{ SupportsTools() bool }
+
+// anthropicTools converts tool definitions to the Messages API shape.
+func anthropicTools(ts []Tool) []map[string]any {
+	out := make([]map[string]any, len(ts))
+	for i, t := range ts {
+		out[i] = map[string]any{"name": t.Name, "description": t.Description, "input_schema": t.Schema}
+	}
+	return out
+}
+
+func (g *AnthropicGenerator) SupportsTools() bool { return true }
 
 // Generator produces text from a model. Implementations: AnthropicGenerator; tests use a fake.
 type Generator interface {
@@ -109,11 +139,16 @@ func (g *AnthropicGenerator) Name() string { return g.model }
 
 func (g *AnthropicGenerator) Generate(ctx context.Context, r GenRequest) (GenResult, error) {
 	body := map[string]any{"model": g.model, "max_tokens": r.MaxTokens, "system": r.System, "messages": r.Messages}
+	if len(r.Tools) > 0 {
+		body["tools"] = anthropicTools(r.Tools)
+	}
 	var reply struct {
 		Model   string `json:"model"`
 		Content []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
+			Type  string          `json:"type"`
+			Text  string          `json:"text"`
+			Name  string          `json:"name"`
+			Input json.RawMessage `json:"input"`
 		} `json:"content"`
 		Usage struct {
 			In  int `json:"input_tokens"`
@@ -125,20 +160,24 @@ func (g *AnthropicGenerator) Generate(ctx context.Context, r GenRequest) (GenRes
 		return GenResult{}, err
 	}
 	var sb strings.Builder
+	var calls []ToolCall
 	for _, c := range reply.Content {
-		if c.Type == "text" {
+		switch c.Type {
+		case "text":
 			sb.WriteString(c.Text)
+		case "tool_use":
+			calls = append(calls, ToolCall{Name: c.Name, Input: c.Input})
 		}
 	}
 	text := strings.TrimSpace(sb.String())
-	if text == "" {
+	if text == "" && len(calls) == 0 {
 		return GenResult{}, fmt.Errorf("%w: empty reply", ErrProvider)
 	}
 	model := reply.Model
 	if model == "" {
 		model = g.model
 	}
-	return GenResult{Text: text, Model: model, InputTokens: reply.Usage.In, OutputTokens: reply.Usage.Out}, nil
+	return GenResult{Text: text, Model: model, InputTokens: reply.Usage.In, OutputTokens: reply.Usage.Out, ToolCalls: calls}, nil
 }
 
 // ---- OpenAI-compatible embeddings ----

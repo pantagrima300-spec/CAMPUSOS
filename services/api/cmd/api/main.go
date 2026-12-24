@@ -13,28 +13,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/AgrimaPant/campusos/services/api/internal/app"
+	"github.com/AgrimaPant/campusos/services/api/internal/audit"
 	"github.com/AgrimaPant/campusos/services/api/internal/config"
 	"github.com/AgrimaPant/campusos/services/api/internal/database"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/academics"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/adaptive"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/assistant"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/auth"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/career"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/catalog"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/coding"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/diagnosis"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/docintel"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/health"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/insights"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/knowledge"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/learning"
-	lwire "github.com/AgrimaPant/campusos/services/api/internal/modules/learning/wire"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/optimisation"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/planner"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/practice"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/profile"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/pyq"
-	"github.com/AgrimaPant/campusos/services/api/internal/modules/rooms"
 	"github.com/AgrimaPant/campusos/services/api/internal/server"
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
@@ -79,59 +63,11 @@ func run() error {
 		}
 	}
 
-	tokens := auth.NewTokenIssuer(cfg.JWTSecret, cfg.AccessTTL)
-	authSvc, err := auth.NewService(auth.NewPGStore(pool, log), tokens, cfg.AccessTTL, cfg.RefreshTTL)
+	mods, err := app.Build(ctx, cfg, log, pool, version)
 	if err != nil {
-		return fmt.Errorf("auth service: %w", err)
+		return err
 	}
-	var gen assistant.Generator
-	if cfg.AI.APIKey != "" {
-		gen = assistant.NewAnthropicGenerator(cfg.AI.BaseURL, cfg.AI.APIKey, cfg.AI.Model)
-	}
-	var emb assistant.Embedder
-	if cfg.AI.EmbedBaseURL != "" {
-		emb = assistant.NewOpenAIEmbedder(cfg.AI.EmbedBaseURL, cfg.AI.EmbedAPIKey, cfg.AI.EmbedModel)
-	}
-	log.Info("ai assistant", slog.Bool("generation", gen != nil), slog.Bool("embeddings", emb != nil))
-	// Student code never runs in this process. With a runner configured, a worker sends queued submissions to
-	// the separate code-runner service; without one the arena stores problems but refuses to run anything.
-	codeStore := coding.NewPGStore(pool)
-	codeOpts := coding.Options{MaxQueued: cfg.Code.MaxQueued, DailyLimit: cfg.Code.DailyLimit}
-	if cfg.Code.RunnerURL != "" {
-		runner := coding.NewHTTPRunner(cfg.Code.RunnerURL, cfg.Code.RunnerToken)
-		worker := coding.NewWorker(codeStore, runner, log, cfg.Code.Workers)
-		codeOpts.Runner, codeOpts.Notify = runner, worker.Notify
-		go worker.Run(ctx)
-	}
-	log.Info("coding arena", slog.Bool("runner", cfg.Code.RunnerURL != ""))
-	optStore := optimisation.NewPGStore(pool)
-	if n, err := optStore.FailStale(ctx); err != nil {
-		log.Warn("optlab stale recovery failed", slog.String("err", err.Error()))
-	} else if n > 0 {
-		log.Info("optlab stale experiments marked failed", slog.Int64("n", n))
-	}
-	optRunner := optimisation.NewRunner(ctx, optStore)
-	mods := server.Modules{
-		Optimisation: optimisation.NewHandler(optStore, optRunner),
-		Diagnosis:    diagnosis.NewHandler(diagnosis.NewPGStore(pool)),
-		Learning:     learning.NewHandler(learning.NewPGStore(pool), learning.NewPGSharing(pool), lwire.Mastery(adaptive.NewPGStore(pool)), lwire.Mistakes(diagnosis.NewPGStore(pool))),
-		DocIntel:     docintel.NewHandler(docintel.NewPGStore(pool)),
-		Coding:       coding.NewHandler(codeStore, codeOpts),
-		Career:       career.NewHandler(career.NewPGStore(pool)),
-		Knowledge:    knowledge.NewHandler(knowledge.NewPGStore(pool)),
-		Insights:     insights.NewHandler(insights.NewPGStore(pool), insights.Options{Generator: gen, Consent: assistant.NewPGStore(pool).Consent}),
-		Health:       health.New(pool, version),
-		Auth:         auth.NewHandler(authSvc, cfg.CookieSecure),
-		Catalog:      catalog.NewHandler(catalog.NewPGStore(pool)),
-		Profile:      profile.NewHandler(profile.NewPGStore(pool)),
-		Academics:    academics.NewHandler(academics.NewPGStore(pool)),
-		Planner:      planner.NewHandler(planner.NewPGStore(pool)),
-		Practice:     practice.NewHandler(practice.NewPGStore(pool)),
-		PYQ:          pyq.NewHandler(pyq.NewPGStore(pool, practice.NewPGStore(pool))),
-		Adaptive:     adaptive.NewHandler(adaptive.NewPGStore(pool), practice.NewPGStore(pool)),
-		Assistant:    assistant.NewHandler(assistant.NewPGStore(pool), log, assistant.Options{Generator: gen, Embedder: emb, DailyLimit: cfg.AI.DailyLimit, MinSimilarity: cfg.AI.MinSimilarity}),
-		Rooms:        rooms.NewHandler(rooms.NewPGStore(pool), rooms.NewHub(), log, cfg.CORSOrigins),
-	}
+	go purgeLoop(ctx, log, pool, cfg.AuditRetention)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
@@ -175,4 +111,33 @@ func newLogger(cfg config.Config) *slog.Logger {
 		return slog.New(slog.NewTextHandler(os.Stderr, opts))
 	}
 	return slog.New(slog.NewJSONHandler(os.Stderr, opts))
+}
+
+// purgeLoop applies the retention rules once a day: security-log rows older than the configured period and
+// refresh tokens that expired more than a week ago. It stops with the process.
+func purgeLoop(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, keep time.Duration) {
+	run := func() {
+		a, t, err := audit.Purge(ctx, pool, time.Now(), keep, 7*24*time.Hour)
+		if err != nil {
+			log.Warn("retention purge failed", slog.String("err", err.Error()))
+			return
+		}
+		log.Info("retention purge", slog.Int64("audit_rows", a), slog.Int64("refresh_tokens", t))
+	}
+	select {
+	case <-time.After(time.Minute):
+		run()
+	case <-ctx.Done():
+		return
+	}
+	tick := time.NewTicker(24 * time.Hour)
+	defer tick.Stop()
+	for {
+		select {
+		case <-tick.C:
+			run()
+		case <-ctx.Done():
+			return
+		}
+	}
 }

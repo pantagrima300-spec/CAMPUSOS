@@ -65,6 +65,7 @@ type Summary struct {
 
 type Source struct {
 	Title, Mime, Text string
+	TextSource        string // extracted | ocr_vision
 }
 
 type Store interface {
@@ -83,7 +84,7 @@ func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
 func (s *PGStore) Source(ctx context.Context, uid, docID string) (Source, error) {
 	var src Source
-	err := s.pool.QueryRow(ctx, `SELECT title, mime_type, extracted_text FROM documents WHERE user_id = $1::uuid AND id = $2::uuid`, uid, docID).Scan(&src.Title, &src.Mime, &src.Text)
+	err := s.pool.QueryRow(ctx, `SELECT title, mime_type, extracted_text, text_source FROM documents WHERE user_id = $1::uuid AND id = $2::uuid`, uid, docID).Scan(&src.Title, &src.Mime, &src.Text, &src.TextSource)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return src, ErrNotFound
 	}

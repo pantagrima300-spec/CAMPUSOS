@@ -4,7 +4,7 @@ import { z } from "zod";
 
 // ---- validation rules shared by clients and mirrored by the API ----
 
-export const PASSWORD_MIN = 10;
+export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 
 /** "2025-26": four-digit start year, then the last two digits of the next year. */
@@ -97,11 +97,15 @@ export const universitySchema = z.object({
   name: z.string(),
   slug: z.string(),
   country: z.string().optional(),
-  source: z.enum(["seed", "student"]),
+  state: z.string().optional(),
+  source: z.enum(["seed", "student", "wikidata", "open_data"]),
   /** The name was reviewed. This never means an institutional partnership. */
   verified: z.boolean(),
 });
 export type University = z.infer<typeof universitySchema>;
+export const universityListSchema = z.object({ items: z.array(universitySchema), truncated: z.boolean().optional() });
+export const placeListSchema = z.object({ items: z.array(z.object({ name: z.string(), count: z.number() })) });
+export type Place = z.infer<typeof placeListSchema>["items"][number];
 
 export const departmentSchema = z.object({ id: z.string(), university_id: z.string(), name: z.string() });
 export type Department = z.infer<typeof departmentSchema>;
@@ -116,3 +120,28 @@ export const programmeSchema = z.object({
 export type Programme = z.infer<typeof programmeSchema>;
 
 export const listOf = <T extends z.ZodTypeAny>(item: T) => z.object({ items: z.array(item) });
+
+// ---- programme taxonomy (curated suggestions, never an official register) ----
+
+export const taxonomySchema = z.object({
+  levels: z.array(
+    z.object({
+      key: z.string(),
+      label: z.string(),
+      programmes: z.array(z.object({ name: z.string(), group: z.string() })),
+    }),
+  ),
+  groups: z.record(z.string(), z.array(z.string())),
+  statement: z.string(),
+});
+export type Taxonomy = z.infer<typeof taxonomySchema>;
+
+// ---- account deletion (Phase 8) ----
+
+export const accountDeletedSchema = z.object({
+  deleted: z.literal(true),
+  rooms_handed_over: z.number(),
+  rooms_deleted: z.number(),
+  statement: z.string(),
+});
+export type AccountDeleted = z.infer<typeof accountDeletedSchema>;

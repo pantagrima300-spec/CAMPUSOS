@@ -4,6 +4,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/mail"
 	"strings"
 	"time"
@@ -53,6 +54,8 @@ type Store interface {
 	RotateRefreshToken(ctx context.Context, oldHash []byte, next RefreshToken) (userID string, err error)
 	RevokeRefreshToken(ctx context.Context, hash []byte) error
 	Audit(ctx context.Context, userID, action string)
+	// RecentLoginFailures counts audit entries "login_failed" for the user since the given time.
+	RecentLoginFailures(ctx context.Context, userID string, since time.Time) (int, error)
 }
 
 // Session is the result of a successful authentication.
@@ -72,6 +75,19 @@ type Service struct {
 	refreshTTL time.Duration
 	now        func() time.Time
 	dummyHash  string // verified against when the email is unknown, to equalise timing
+	pwned      BreachChecker
+	log        *slog.Logger
+}
+
+// BreachChecker reports how often a password appears in known breaches.
+type BreachChecker interface {
+	Count(ctx context.Context, password string) (int, error)
+}
+
+// WithBreachCheck turns on refusing breached passwords at registration. Lookup failures never block registration.
+func (s *Service) WithBreachCheck(c BreachChecker, log *slog.Logger) *Service {
+	s.pwned, s.log = c, log
+	return s
 }
 
 func NewService(store Store, tokens *TokenIssuer, accessTTL, refreshTTL time.Duration) (*Service, error) {
@@ -81,6 +97,16 @@ func NewService(store Store, tokens *TokenIssuer, accessTTL, refreshTTL time.Dur
 	}
 	return &Service{store: store, tokens: tokens, accessTTL: accessTTL, refreshTTL: refreshTTL, now: time.Now, dummyHash: dummy}, nil
 }
+
+// Per-account throttle: after maxLoginFailures failed sign-ins inside loginFailureWindow the account refuses all
+// sign-ins (even with the right password) until old failures age out. It is temporary on purpose: a permanent
+// lockout would let anyone lock a victim out. The per-IP rate limit still applies on top.
+const (
+	maxLoginFailures   = 10
+	loginFailureWindow = 15 * time.Minute
+)
+
+var errTooManyAttempts = &httpx.Error{Status: 429, Code: "too_many_attempts", Message: "too many failed sign-in attempts; try again in 15 minutes"}
 
 var errInvalidCredentials = httpx.Unauthorized("invalid email or password")
 
@@ -97,15 +123,17 @@ func NormalizeEmail(s string) (string, bool) {
 	return s, true
 }
 
-// ValidatePassword enforces length only (NIST 800-63B): at least 10 characters,
+// ValidatePassword enforces length only (NIST 800-63B): at least 8 characters (NIST 800-63B's minimum),
 // at most 128 (bounds hashing cost). No composition rules.
 func ValidatePassword(p string) string {
 	n := utf8.RuneCountInString(p)
 	switch {
-	case n < 10:
-		return "must be at least 10 characters"
+	case n < 8:
+		return "must be at least 8 characters"
 	case n > 128:
 		return "must be at most 128 characters"
+	case isCommonPassword(p):
+		return "is too common; choose something less guessable"
 	}
 	return ""
 }
@@ -118,6 +146,14 @@ func (s *Service) Register(ctx context.Context, email, password, displayName str
 	}
 	if m := ValidatePassword(password); m != "" {
 		fields["password"] = m
+	} else if s.pwned != nil && ok { // only for a plausible request, so junk cannot be used to make outbound calls
+		if n, err := s.pwned.Count(ctx, password); err != nil {
+			if s.log != nil {
+				s.log.Warn("breached-password check skipped", "err", err.Error())
+			}
+		} else if n > 0 {
+			fields["password"] = "has appeared in a known data breach; choose a different one"
+		}
 	}
 	displayName = strings.TrimSpace(displayName)
 	if n := utf8.RuneCountInString(displayName); n < 1 || n > 80 {
@@ -154,6 +190,14 @@ func (s *Service) Login(ctx context.Context, email, password string) (Session, e
 	}
 	if err != nil {
 		return Session{}, err
+	}
+	failures, err := s.store.RecentLoginFailures(ctx, u.ID, s.now().Add(-loginFailureWindow))
+	if err != nil {
+		return Session{}, err
+	}
+	if failures >= maxLoginFailures {
+		s.store.Audit(ctx, u.ID, "login_throttled")
+		return Session{}, errTooManyAttempts
 	}
 	match, err := VerifyPassword(password, u.PasswordHash)
 	if err != nil || !match {

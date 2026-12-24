@@ -1,6 +1,6 @@
 # Learning Intelligence Dashboard and cross-module workflows (Evolution Phase 7): plan
 
-Status: **slices A (learning profile) and B (room sharing) built, backend and contract.** Slice B (room sharing) is built too. Slice C (workflows, revision suggestions, screens) not started; goals and sharing questions below are still open.
+Status: **slices A (learning profile) and B (room sharing) built, backend and contract.** Slice B (room sharing) is built too. Slice C built too (revision suggestions, chain test, web and mobile screens), and goals (the owner asked for them after slice C); the sharing question was resolved by assumption (activity counts only).
 
 ## Objective
 
@@ -96,3 +96,22 @@ Shareable: `weekly_active_days` (current week, UTC, Monday start) and `weekly_st
 Tests: unit test that only enabled keys are ever emitted; PostgreSQL integration test (private by default, validation, non-member 404 on both routes, exact values with no leak of question text, subject or other metrics in the response body, self shown as `you`, blocks in both directions, empty set turns it off, leaving a room deletes the choice and hides the member); 2 contract tests.
 
 **Limits.** Counts are current-week and approximate (UTC days, student-set session status). A member's values are computed on each view, one profile query set per opted-in member, which is fine for small rooms and would need caching for large ones. Sharing a count with a room is visible to current members for as long as they are in the room; this app cannot stop a member from screenshotting it. No screens yet (slice C). Questions on goals are still open.
+
+## Slice C as built
+
+**Route.** `GET /api/v1/learning/revision-suggestions`. It lives in the `learning` module (which already composes adaptive and diagnosis through functions) and not under `/planner` as first planned, so the planner module gains no dependency on adaptive. `learning.Store` gained `RevisionContext` (confirmed node to planner topic links, and the next planned session date per topic).
+
+**Rule (`BuildRevision`, pure).** A confirmed graph node qualifies when its estimate is *weak* (enough evidence and the upper end of its 95% interval is below 60, the adaptive module's own definition) or it has linked questions past their review date. It becomes a suggestion only if the node is linked to a planner topic and that topic has no planned session today or later. Weak first (lowest estimate), then due (most overdue). Capped at 10. Each item carries its reason text and evidence; the report counts what was left out (`not_linked`, `already_planned`) so an empty list is explainable. The function never writes anything.
+
+**Chain test.** `TestStudyLoopChain` (`internal/integration/learning_chain_test.go`): import syllabus as planner topics; import it into the graph (nodes auto-link to topics by title) and confirm; generate a plan; create linked questions and answer six wrong on Pointers and four right on Recursion; check the adaptive estimate, the profile's mastery and mistake count; check Pointers is *not* suggested while a session is planned, then is suggested (with attempts, reason and subject) once those sessions are skipped; Recursion (4/4) never is; the study-session row count is unchanged by reading suggestions; student B sees nothing. Mutation check: disabling the already-planned rule makes it fail at "link profile -> revision".
+
+**Screens.** Web `/profile/learning` (nav "Learning Profile") and mobile `Learning` (dashboard card). Sections: suggestions, subjects (planner percent and practice accuracy kept apart), topic estimates (range or "not enough answers yet"), consistency, study sessions, repeated mistakes, and per-room sharing switches (private by default). Each section has "How this is calculated" built from the API's own metric definitions, so the text cannot drift from the formula.
+
+**Limits.** The rule is a convention, not a validated model, and there is no evidence yet that acting on suggestions improves results. Suggestions need the student to have linked questions to confirmed graph nodes and nodes to planner topics; without that the page says so rather than guessing. "Add a session" links to the planner; it does not pre-fill a session. 
+## Goals as built (migration 0025)
+
+Three kinds, chosen so each can be counted from rows the app already holds and none needs a typed-in number: **topics done in a subject** (planner status `done`, counted today, not only since the goal began), **days with practice** (distinct UTC days with a practice answer between start and due date) and **study minutes done** (sessions marked `done` dated inside the range). A goal stores kind, optional subject, title, target, start and due date. Progress, percent, remaining, days left and status (`upcoming`, `active`, `met`, `missed`) are computed on every read by `Evaluate`; nothing about progress is stored or accepted from the client.
+
+Deliberately not built: any "on track", pace or probability verdict (the screen shows the plain arithmetic: how many remain and how many days are left); goals shared with rooms (goals are private); recurring goals; notifications. `met` is evaluated live, so a goal reads as met only while the underlying data still meets the target (un-marking a topic changes it back); the date it was first met is not recorded. Limits: 20 goals per student (checked in the same SQL statement as the insert); a goal spans at most 366 days; target for topics cannot exceed the subject's current topic count at creation, but topics deleted later can make a goal unreachable, which shows as "missed" or stays active. Dates are UTC, so a late-evening answer in India may count for the next day. All three measures rest on student-set status or student-entered answers.
+
+Tests: 2 unit (evaluation arithmetic and every validation rule, with hand-computed values), 1 PostgreSQL integration (`TestLearningGoals`: each kind's progress from seeded rows including excluded rows, live change when data changes, validation, isolation, update rules, missed status, cascade on subject delete, the 20-goal limit), 2 contract, 3 web, 3 mobile.

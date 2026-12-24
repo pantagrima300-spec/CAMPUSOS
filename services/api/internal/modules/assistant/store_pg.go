@@ -2,6 +2,8 @@ package assistant
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strconv"
 	"strings"
@@ -69,11 +71,12 @@ func (s *PGStore) SetConsent(ctx context.Context, uid string, on bool) error {
 // ---- documents ----
 
 const docCols = `d.id::text, d.title, d.filename, d.mime_type, d.size_bytes, d.subject_id::text, d.page_count,
- d.chunk_count, d.embedding_model, d.created_at`
+ d.chunk_count, d.embedding_model, d.created_at, d.text_source, d.needs_ocr,
+ EXISTS (SELECT 1 FROM document_originals o WHERE o.document_id = d.id AND o.user_id = d.user_id)`
 
 func scanDoc(row pgx.Row) (Document, error) {
 	var d Document
-	err := row.Scan(&d.ID, &d.Title, &d.Filename, &d.MimeType, &d.SizeBytes, &d.SubjectID, &d.PageCount, &d.ChunkCount, &d.EmbeddingModel, &d.CreatedAt)
+	err := row.Scan(&d.ID, &d.Title, &d.Filename, &d.MimeType, &d.SizeBytes, &d.SubjectID, &d.PageCount, &d.ChunkCount, &d.EmbeddingModel, &d.CreatedAt, &d.TextSource, &d.NeedsOCR, &d.HasOriginal)
 	return d, mapErr(err)
 }
 
@@ -117,11 +120,18 @@ func (s *PGStore) CreateDocument(ctx context.Context, uid string, d NewDocument)
 	defer tx.Rollback(ctx) //nolint:errcheck
 	var id string
 	err = tx.QueryRow(ctx, `
-INSERT INTO documents (user_id, subject_id, title, filename, mime_type, size_bytes, page_count, chunk_count, extracted_text, embedding_model)
-VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id::text`,
-		uid, nullStr(d.SubjectID), d.Title, d.Filename, d.Mime, d.SizeBytes, d.PageCount, len(d.Chunks), d.Text, nullStr(d.EmbeddingModel)).Scan(&id)
+INSERT INTO documents (user_id, subject_id, title, filename, mime_type, size_bytes, page_count, chunk_count, extracted_text, embedding_model, needs_ocr)
+VALUES ($1, $2::uuid, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id::text`,
+		uid, nullStr(d.SubjectID), d.Title, d.Filename, d.Mime, d.SizeBytes, d.PageCount, len(d.Chunks), d.Text, nullStr(d.EmbeddingModel), d.NeedsOCR).Scan(&id)
 	if err != nil {
 		return Document{}, mapErr(err)
+	}
+	if len(d.Original) > 0 {
+		sum := sha256.Sum256(d.Original)
+		if _, err := tx.Exec(ctx, `INSERT INTO document_originals (document_id, user_id, content, sha256) VALUES ($1::uuid, $2::uuid, $3, $4)`,
+			id, uid, d.Original, hex.EncodeToString(sum[:])); err != nil {
+			return Document{}, err
+		}
 	}
 	if err := insertChunks(ctx, tx, uid, id, d.Chunks); err != nil {
 		return Document{}, err
@@ -196,6 +206,67 @@ func (s *PGStore) ReplaceChunks(ctx context.Context, uid, id, model string, chun
 		return Document{}, err
 	}
 	return s.GetDocument(ctx, uid, id)
+}
+
+// ErrNoOriginal means the document was uploaded before originals were kept.
+var ErrNoOriginal = errors.New("original file not stored")
+
+func (s *PGStore) Original(ctx context.Context, uid, id string) ([]byte, string, error) {
+	var data []byte
+	var mime string
+	err := s.pool.QueryRow(ctx, `SELECT d.mime_type, o.content FROM documents d LEFT JOIN document_originals o ON o.document_id = d.id AND o.user_id = d.user_id
+		WHERE d.user_id = $1::uuid AND d.id = $2::uuid`, uid, id).Scan(&mime, &data)
+	if err != nil {
+		return nil, "", mapErr(err)
+	}
+	if len(data) == 0 {
+		return nil, mime, ErrNoOriginal
+	}
+	return data, mime, nil
+}
+
+func (s *PGStore) ReplaceText(ctx context.Context, uid, id string, t TextReplace) (Document, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return Document{}, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	var locked string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM documents WHERE user_id = $1 AND id = $2 FOR UPDATE`, uid, id).Scan(&locked); err != nil {
+		return Document{}, mapErr(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM document_chunks WHERE user_id = $1 AND document_id = $2`, uid, id); err != nil {
+		return Document{}, err
+	}
+	if err := insertChunks(ctx, tx, uid, id, t.Chunks); err != nil {
+		return Document{}, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE documents SET extracted_text = $3, text_source = $4, needs_ocr = false, chunk_count = $5, page_count = $6,
+		embedding_model = $7, updated_at = now() WHERE user_id = $1 AND id = $2`,
+		uid, id, t.Text, t.Source, len(t.Chunks), t.PageCount, nullStr(t.EmbeddingModel)); err != nil {
+		return Document{}, err
+	}
+	// Earlier analysis was of different text: drop it so the student re-runs it rather than review stale items.
+	for _, q := range []string{`DELETE FROM document_extractions WHERE user_id = $1 AND document_id = $2`, `DELETE FROM document_pages WHERE user_id = $1 AND document_id = $2`, `DELETE FROM document_analyses WHERE user_id = $1 AND document_id = $2`} {
+		if _, err := tx.Exec(ctx, q, uid, id); err != nil {
+			return Document{}, err
+		}
+	}
+	if t.OCRPages > 0 {
+		if _, err := tx.Exec(ctx, `INSERT INTO document_ocr_runs (user_id, document_id, pages, model) VALUES ($1::uuid, $2::uuid, $3, $4)`, uid, id, t.OCRPages, t.OCRModel); err != nil {
+			return Document{}, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return Document{}, err
+	}
+	return s.GetDocument(ctx, uid, id)
+}
+
+func (s *PGStore) OCRPagesSince(ctx context.Context, uid string, since time.Time) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT COALESCE(sum(pages), 0)::int FROM document_ocr_runs WHERE user_id = $1::uuid AND created_at >= $2`, uid, since).Scan(&n)
+	return n, err
 }
 
 func (s *PGStore) DeleteDocument(ctx context.Context, uid, id string) error {

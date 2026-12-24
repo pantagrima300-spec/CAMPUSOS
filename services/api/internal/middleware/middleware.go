@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -101,6 +102,15 @@ func SecurityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// HSTS tells browsers to use HTTPS only. Enable it in production behind a TLS proxy; sending it over plain
+// HTTP in development would be ignored by browsers but is meaningless there.
+func HSTS(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		next.ServeHTTP(w, r)
+	})
+}
+
 // CORS allows only the configured origins. Requests without an Origin header
 // (mobile app, curl) are unaffected.
 func CORS(allowed []string) func(http.Handler) http.Handler {
@@ -125,9 +135,48 @@ func CORS(allowed []string) func(http.Handler) http.Handler {
 	}
 }
 
-// RateLimit applies a per-client token bucket. Clients are identified by the
-// connection's remote address; behind a trusted proxy this must be replaced by
-// a verified forwarded-for strategy (see docs/security.md).
+// ClientIP rewrites r.RemoteAddr to the real client address when the request arrived from a trusted reverse
+// proxy. X-Forwarded-For is read right to left, skipping addresses that belong to trusted proxies; the first
+// other address is the client. A request whose direct peer is not trusted is never touched, so a client cannot
+// choose its own rate-limit bucket by sending the header. With no trusted proxies this is a no-op.
+func ClientIP(trusted []*net.IPNet) func(http.Handler) http.Handler {
+	in := func(ip net.IP) bool {
+		for _, n := range trusted {
+			if n.Contains(ip) {
+				return true
+			}
+		}
+		return false
+	}
+	return func(next http.Handler) http.Handler {
+		if len(trusted) == 0 {
+			return next
+		}
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			host, _, err := net.SplitHostPort(r.RemoteAddr)
+			if err != nil {
+				host = r.RemoteAddr
+			}
+			if peer := net.ParseIP(host); peer != nil && in(peer) {
+				parts := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+				for i := len(parts) - 1; i >= 0; i-- {
+					ip := net.ParseIP(strings.TrimSpace(parts[i]))
+					if ip == nil {
+						break // malformed entry: stop and keep the proxy's address rather than guess
+					}
+					if !in(ip) {
+						r.RemoteAddr = net.JoinHostPort(ip.String(), "0")
+						break
+					}
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RateLimit applies a per-client token bucket. Clients are identified by the connection's remote address,
+// which ClientIP replaces with the verified client address when the API runs behind a trusted proxy.
 func RateLimit(rps float64, burst int) func(http.Handler) http.Handler {
 	type entry struct {
 		lim  *rate.Limiter

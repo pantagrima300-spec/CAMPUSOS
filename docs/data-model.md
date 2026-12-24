@@ -109,10 +109,9 @@ Scheduler (`schedule.go`): deterministic greedy. Topics sorted by priority; each
 - Documents, embeddings and AI conversations are private by default and deleted with the account.
 - Forward-only migrations; schema changes never happen outside `migrations/`.
 
-## Retention (to be implemented and verified in Phase 10)
+## Retention and deletion (Phase 8 slice A, built and tested)
 
-Account deletion removes owned rows, uploaded files and derived embeddings. Room messages posted by a deleted user are
-anonymised rather than removed so other members' history stays coherent. Audit logs avoid personal content.
+`DELETE /api/v1/me` hard-deletes the `users` row in one transaction; 34 tables cascade from it and 18 more reach it through composite parent keys. A test reads `information_schema` and fails if any foreign key to `users` is neither `CASCADE` nor on a reviewed list of intentional `SET NULL` keys, or if a `user_id` table is not reachable by cascade, so a table added later is covered automatically. Room messages the student wrote stay, with `sender_id` cleared. Rooms they owned pass to the longest-standing other member (`joined_at`, then user id) and are deleted if nobody else is in them. Reference data a student added (universities, departments, programmes) stays with its author cleared. `audit_log` rows keep an action name and ids only, never content; those older than `AUDIT_RETENTION_DAYS` (default 365) and refresh tokens expired for more than 7 days are purged daily. Backups are not rewritten on deletion.
 
 ## Career (migration 0011)
 
@@ -153,3 +152,12 @@ anonymised rather than removed so other members' history stays coherent. Audit l
 ## learning_sharing (0022)
 
 `(user_id, room_id, metric)` primary key; `metric` limited to `weekly_active_days`, `weekly_study_minutes`; composite foreign key `(room_id, user_id)` to `room_members` with cascade, so a choice cannot outlive membership. Private by default (no row).
+
+## learning_goals (migration 0025)
+
+`id`, `user_id` (cascade), `kind` (`topics_done|practice_days|study_minutes`), `subject_id` (set exactly when kind is `topics_done`; composite FK to `subjects(id, user_id)`, cascade), `title` (at most 80), `target` (1 to 100000), `start_date`, `due_date` (not before start), timestamps. Stores only what the student chose; progress is computed on read from `topics`, `question_attempts` and `study_sessions`. Rollback: `migrations/down/0025_learning_goals.down.sql`.
+
+### Migration 0026 (document originals and OCR)
+`document_originals(document_id PK, user_id, content bytea, sha256, created_at)` with composite FK to `documents(id,user_id)` ON DELETE CASCADE. `documents.text_source` (`extracted`|`ocr_vision`) and `documents.needs_ocr`. `document_ocr_runs(id, user_id, document_id, pages, model, created_at)` is the per-student OCR quota log (index user_id, created_at DESC). Down script: `migrations/down/0026_document_originals.down.sql`.
+
+`assistant_actions` (migration 0027): one row per model proposal (`kind`, validated `params`, server-rendered `summary`, `status` info/proposed/confirmed/failed/cancelled/expired, `from_documents`, `expires_at`, `decided_at`); composite FKs to the message and conversation, so a proposal can never point at another student's data.

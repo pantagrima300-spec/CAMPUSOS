@@ -342,3 +342,38 @@ func TestNormalizeEmail(t *testing.T) {
 		}
 	}
 }
+
+func TestLoginThrottleAfterRepeatedFailures(t *testing.T) {
+	svc, _ := newSvc(t)
+	ctx := context.Background()
+	if _, err := svc.Register(ctx, "a@b.co", "a-long-enough-password", "A"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Register(ctx, "c@d.co", "another-long-password", "C"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < maxLoginFailures; i++ {
+		if _, err := svc.Login(ctx, "a@b.co", "wrong-password-xx"); err == nil || err.(*httpx.Error).Status != 401 {
+			t.Fatalf("attempt %d: want 401, got %v", i, err)
+		}
+	}
+	// Even the right password is refused while throttled.
+	if _, err := svc.Login(ctx, "a@b.co", "a-long-enough-password"); err == nil || err.(*httpx.Error).Status != 429 {
+		t.Fatalf("want 429 while throttled, got %v", err)
+	}
+	// Another account is unaffected.
+	if _, err := svc.Login(ctx, "c@d.co", "another-long-password"); err != nil {
+		t.Fatalf("other account must not be throttled: %v", err)
+	}
+}
+
+func TestCommonPasswordsAreRefused(t *testing.T) {
+	for _, p := range []string{"password123", "Password123", "12345678", "qwertyuiop"} {
+		if ValidatePassword(p) == "" {
+			t.Errorf("%q should be refused", p)
+		}
+	}
+	if m := ValidatePassword("a-long-enough-password"); m != "" {
+		t.Errorf("good password refused: %s", m)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AgrimaPant/campusos/services/api/internal/audit"
 	"github.com/AgrimaPant/campusos/services/api/internal/config"
 	"github.com/AgrimaPant/campusos/services/api/internal/database"
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/adaptive"
@@ -45,7 +46,7 @@ func TestLearningSharing(t *testing.T) {
 	}
 	cfg := config.Config{RateLimitRPS: 1000, RateLimitBurst: 1000, AuthRateLimitRPS: 1000, AuthRateLimitBurst: 1000}
 	ts := httptest.NewServer(server.NewRouter(cfg, log, server.Modules{
-		Health: health.New(pool, "it"), Auth: auth.NewHandler(svc, false), Learning: learning.NewHandler(learning.NewPGStore(pool), learning.NewPGSharing(pool), lwire.Mastery(adaptive.NewPGStore(pool)), lwire.Mistakes(diagnosis.NewPGStore(pool))),
+		Health: health.New(pool, "it"), Auth: auth.NewHandler(svc, false), Learning: learning.NewHandler(learning.NewPGStore(pool), learning.NewPGSharing(pool), lwire.Mastery(adaptive.NewPGStore(pool)), lwire.Mistakes(diagnosis.NewPGStore(pool))).WithAudit(audit.PG(pool)),
 	}))
 	defer ts.Close()
 	c := client{t: t, base: ts.URL + "/api/v1"}
@@ -119,6 +120,11 @@ func TestLearningSharing(t *testing.T) {
 
 	// Share one metric: the other member sees exactly that.
 	call(204, "PUT", "/learning/sharing/"+room, tokA, map[string]any{"metrics": []string{"weekly_active_days"}})
+	var shared int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action = $1`, "learning.sharing:"+room+":weekly_active_days").Scan(&shared)
+	if shared != 1 {
+		t.Fatalf("a sharing change should be audited once (room id and metric names only), got %d", shared)
+	}
 	got := view(tokB)
 	if len(got) != 1 || got[0]["you"] != false {
 		t.Fatalf("view: %v", got)

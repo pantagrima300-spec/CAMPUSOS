@@ -9,6 +9,7 @@ import {
   documentResultSchema,
   sourceListSchema,
   type AskInput,
+  type ReprocessMethod,
 } from "@campusos/api-contracts";
 import { authedHttp } from "../../lib/session";
 
@@ -30,7 +31,11 @@ export function uploadDocument(file: PickedFile, title: string) {
   if (title.trim()) form.append("title", title.trim());
   return authedHttp(`${A}/documents`, documentResultSchema, { method: "POST", body: form });
 }
-export const reprocessDocument = (id: string) => authedHttp(`${A}/documents/${id}/reprocess`, documentResultSchema, { method: "POST" });
+export const reprocessDocument = (id: string, opts?: { method: ReprocessMethod; confirmExternal?: boolean }) =>
+  authedHttp(`${A}/documents/${id}/reprocess`, documentResultSchema, {
+    method: "POST",
+    ...(opts ? { body: { method: opts.method, confirm_external: opts.confirmExternal === true } } : {}),
+  });
 export const deleteDocument = (id: string) => authedHttp(`${A}/documents/${id}`, null, { method: "DELETE" });
 export const documentChunks = (id: string, signal?: AbortSignal) => authedHttp(`${A}/documents/${id}/chunks?limit=100`, chunkListSchema, { signal });
 export const searchDocuments = (query: string, documentIds: string[]) => authedHttp(`${A}/search`, sourceListSchema, { method: "POST", body: { query, document_ids: documentIds } });

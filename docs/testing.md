@@ -50,3 +50,37 @@ code-runner isolation tests are added in the phases that introduce those feature
 - Go unit: time-limit validation, deadline and grace arithmetic, untimed sessions never expire, percent and 30-day filling, weakest-unit selection (minimum 3 answers), revision filter is parameterised SQL.
 - Go integration (PostgreSQL): `TestPracticeTimedRevisionProgress` (server-side expiry by moving the session start back, grace period, revision pool shrinking after a right answer, progress totals, weak units, subject filter, isolation) and `TestTimedSessionsDownMigration`.
 - Contracts and web tests cover the countdown arithmetic, the timed/revision start form, time-up behaviour and the progress page with its caveat. The web countdown ticking is checked once at render; a tick-by-tick test with fake timers is not written.
+
+## Evolution Phase 8 slice A
+
+- Go integration: `TestAccountSchemaDeletionGuarantees`, `TestAccountDeleteAndExport`, `TestPurgeRemovesOnlyOldRows`, plus audit assertions in the assistant, learning-sharing and coding tests. Unit: `TestAuditRetention`, `TestHSTS`, `TestHSTSOnlyInProduction`.
+- Web `account.test.tsx` and mobile `account.test.tsx`: deletion needs a password, server field error shown, statement then sign-out, export is offered.
+
+## Evolution Phase 8 slice B
+
+One command runs everything: `scripts/verify.sh` (add `--drill` for the backup restore drill, `--no-db` to skip PostgreSQL tests, which is never a sign-off). It runs gofmt, vet, build and `go test -race` for the API, the code-runner checks, and JS typecheck, tests and web build. **It fails if any integration test was skipped** other than `TestJudgeAgainstRealRunner`, which needs a running code-runner with Docker images. The race detector runs only where a C compiler exists.
+
+- `TestEveryRouteRequiresAuthentication`: all 213 protected routes answer 401 without credentials; the allow-list cannot go stale (each entry must be a real route). Mutation-checked by disabling the auth middleware.
+- `TestMigrationRoundTrip`: on scratch databases, applies every `down` script newest first and requires the schema to equal migrations 0001 to 0011, then re-applies all and requires the original schema. Compares columns (type, nullability, default), constraints, indexes, functions and triggers; it does not compare data. Also fails if a migration after 0011 has no down script. Mutation-checked by commenting out one `DROP TABLE`.
+- Config: placeholder secrets rejected in production but accepted in development; `TRUSTED_PROXY_CIDRS` parsing.
+- Middleware: `ClientIP` (spoofing ignored from untrusted peers, multi-hop, malformed, IPv6) and per-client rate limiting behind a proxy.
+- `scripts/restore-drill.sh`: dump, restore into a scratch database, compare every table's row count and the migration versions. Mutation-checked: a row added to the source after the dump makes it fail.
+- CI additionally runs the code-runner tests and the restore drill, and fails on unexpected skips. These CI changes have not run on GitHub yet.
+
+## Cross-tenant sweep (Evolution Phase 8)
+
+`TestCrossTenantSweep` (see `docs/security-review.md` section 3): victim seeded in all 51 `user_id` tables, an unrelated attacker sends ~23,000 requests to all 213 routes with the victim's ids in path, query and body. Fails on any leak in a 2xx response, any 5xx, any change to the victim's data (per-table hashes), or any attacker row containing a victim id. 503 from an unconfigured AI or runner is ignored. Mutation-checked twice (see the review). Takes about 25 seconds.
+
+## Evolution Phase 8 slice C
+
+Not unit tests: measurements. `scripts/loadtest/run.sh` builds a scratch database with synthetic volume, starts the API on it, drives a 16-route read mix and prints per-route p50/p95/p99 and error counts; `LOAD_EXPLAIN=2` also captures the real plans of statements over 2 ms. Results and limits are in `docs/performance.md`; they are not asserted by any test, so a regression would not fail the build. The security review in `docs/security-review.md` says which claims are pinned by a test and which were only read.
+
+## Phase 5 slice B tests
+`TestOCRAndOriginals` (fake OCR provider: consent, confirmation, quota, page limit, bad reply saves nothing, isolation, deletion), OCR client unit tests with `httptest`, `TestOCRConfig`, web and mobile assistant OCR tests. The cross-tenant sweep and migration round-trip cover migration 0026. No real vision provider is exercised by any test.
+
+## Fuzzing
+Fuzz targets in `assistant/fuzz_test.go` and `docintel/fuzz_test.go`; `go test` runs the seeds only. Run `go test ./internal/modules/<pkg> -run '^$' -fuzz <Target> -fuzztime 60s` to explore. Crashers would be saved under `testdata/fuzz/` and become permanent regression tests (none found so far). `pdfbomb_test.go` and `TestChunkingWorstCaseInputsAreFast` cover resource exhaustion.
+
+`pdfworker_test.go` builds the real worker and stand-in workers (timeout kill, crash, garbage and oversized output, environment isolation). The Linux rlimit check was run by hand in a container (not part of `verify.sh`).
+
+`TestCrossTenantSweep`, `TestCrossTenantSweepAsRoomMember` and `TestCrossTenantReferences` (valid-body reference attacks with positive controls) run in the normal integration suite (~35 s together). See `docs/security-review.md`.

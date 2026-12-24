@@ -92,10 +92,7 @@ func (h *Handler) run(r *http.Request, uid, id string) error {
 		return err
 	}
 	pages := strings.Split(src.Text, "\f")
-	method := "text_layer"
-	if src.Mime != "application/pdf" {
-		method = "plain_text"
-	}
+	method := extractionMethod(src)
 	a := Analyse(pages, method, override)
 	tm := "rules"
 	if override != "" {
@@ -142,10 +139,7 @@ func (h *Handler) setType(w http.ResponseWriter, r *http.Request, uid string) {
 		return
 	}
 	pages := strings.Split(src.Text, "\f")
-	method := "text_layer"
-	if src.Mime != "application/pdf" {
-		method = "plain_text"
-	}
+	method := extractionMethod(src)
 	if err := h.store.Save(r.Context(), uid, id, Analyse(pages, method, in.DocType), "student"); err != nil {
 		fail(w, err)
 		return
@@ -208,4 +202,15 @@ func (h *Handler) patchItem(w http.ResponseWriter, r *http.Request, uid string) 
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, it)
+}
+
+// extractionMethod says how the text was obtained, so a page can be labelled honestly in the review.
+func extractionMethod(src Source) string {
+	switch {
+	case src.TextSource == "ocr_vision":
+		return MethodOCRVision
+	case src.Mime != "application/pdf":
+		return "plain_text"
+	}
+	return "text_layer"
 }

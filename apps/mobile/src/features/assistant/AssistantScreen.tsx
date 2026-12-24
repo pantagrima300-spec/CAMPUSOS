@@ -26,7 +26,9 @@ import {
 
 const msg = (e: unknown) => (e instanceof ApiRequestError ? e.message : "Something went wrong. Please try again.");
 
-function DocumentCard({ doc, selected, onToggle, onChanged }: { doc: StudyDocument; selected: boolean; onToggle: () => void; onChanged: () => void }) {
+type OcrInfo = { available: boolean; maxPages: number; pagesLeft: number };
+
+function DocumentCard({ doc, selected, onToggle, onChanged, ocr }: { doc: StudyDocument; selected: boolean; onToggle: () => void; onChanged: () => void; ocr: OcrInfo | null }) {
   const styles = useStyles();
   const [chunks, setChunks] = useState<Chunk[] | null>(null);
   const [showing, setShowing] = useState(false);
@@ -44,6 +46,24 @@ function DocumentCard({ doc, selected, onToggle, onChanged }: { doc: StudyDocume
       }
     }
   };
+  const confirmOcr = () =>
+    Alert.alert(
+      "Send this file to an external AI service?",
+      `To read a scan, the whole file (${doc.page_count} pages) is sent to the AI provider chosen by this server's operator. Up to ${ocr?.maxPages ?? 0} pages at a time; ${ocr?.pagesLeft ?? 0} pages left today. The result can contain mistakes and is not checked.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Send and read",
+          onPress: () =>
+            void act.run(async () => {
+              const r = await reprocessDocument(doc.id, { method: "ocr", confirmExternal: true });
+              setNote(r.warning ?? "Read with OCR.");
+              setChunks(null);
+              setShowing(false);
+            }, onChanged),
+        },
+      ],
+    );
   const confirmDelete = () =>
     Alert.alert("Delete document?", `"${doc.title}" and everything derived from it will be removed. This cannot be undone.`, [
       { text: "Cancel", style: "cancel" },
@@ -57,20 +77,26 @@ function DocumentCard({ doc, selected, onToggle, onChanged }: { doc: StudyDocume
         {doc.page_count > 0 ? `${doc.page_count} pages, ` : ""}
         {doc.chunk_count} excerpts · {doc.embedding_model ? "semantic + keyword search" : "keyword search only"}
       </Text>
+      {doc.needs_ocr && <Text style={styles.muted}>Scanned PDF: it has no text yet, so it cannot be searched or used for answers.</Text>}
+      {doc.text_source === "ocr_vision" && <Text style={styles.muted}>Text read by an AI vision model from your scan. It has not been checked, so compare it with the original.</Text>}
       <Button title={selected ? `Using ${doc.title}` : `Use ${doc.title}`} variant={selected ? "primary" : "secondary"} onPress={onToggle} />
       <View style={styles.row}>
         <LinkButton title={showing ? "Hide excerpts" : "View excerpts"} onPress={() => void toggleExcerpts()} />
-        <LinkButton
-          title="Reprocess"
-          onPress={() =>
-            void act.run(async () => {
-              const r = await reprocessDocument(doc.id);
-              setNote(r.warning ?? "Reprocessed. Earlier answers no longer link to this document's excerpts.");
-              setChunks(null);
-              setShowing(false);
-            }, onChanged)
-          }
-        />
+        {!doc.needs_ocr && (
+          <LinkButton
+            title="Reprocess"
+            onPress={() =>
+              void act.run(async () => {
+                const r = await reprocessDocument(doc.id);
+                setNote(r.warning ?? "Reprocessed. Earlier answers no longer link to this document's excerpts.");
+                setChunks(null);
+                setShowing(false);
+              }, onChanged)
+            }
+          />
+        )}
+        {doc.needs_ocr && ocr?.available && <LinkButton title="Read with OCR" onPress={confirmOcr} />}
+        {doc.needs_ocr && ocr && !ocr.available && <Text style={styles.muted}>OCR is not set up on this server.</Text>}
         <LinkButton title="Delete" onPress={confirmDelete} />
       </View>
       {act.banner && <ErrorBanner message={act.banner} />}
@@ -176,7 +202,7 @@ export function AssistantScreen({ navigation }: NativeStackScreenProps<AppStackP
             <LoadState loading={docs.loading && !docs.data} error={docs.error} onRetry={docs.reload}>
               {docs.data?.items.length === 0 && <Empty>No documents yet. Upload your notes to ask questions about them.</Empty>}
               {docs.data?.items.map((d) => (
-                <DocumentCard key={d.id} doc={d} selected={selected.includes(d.id)} onToggle={() => toggle(d.id)} onChanged={docs.reload} />
+                <DocumentCard key={d.id} doc={d} selected={selected.includes(d.id)} onToggle={() => toggle(d.id)} onChanged={docs.reload} ocr={st ? { available: st.ocr, maxPages: st.ocr_max_pages, pagesLeft: st.ocr_pages_left } : null} />
               ))}
             </LoadState>
 

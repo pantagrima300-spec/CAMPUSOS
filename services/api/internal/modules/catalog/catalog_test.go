@@ -17,16 +17,22 @@ type fake struct {
 	created int
 }
 
-func (f *fake) SearchUniversities(_ context.Context, q string, _ int) ([]University, error) {
+func (f *fake) SearchUniversities(_ context.Context, fl UniFilter, _ int) ([]University, error) {
 	var out []University
 	for _, u := range f.unis {
-		if strings.Contains(strings.ToLower(u.Name), strings.ToLower(q)) {
+		if strings.Contains(strings.ToLower(u.Name), strings.ToLower(fl.Q)) && (fl.Country == "" || u.Country == fl.Country) && (fl.State == "" || u.State == fl.State) {
 			out = append(out, u)
 		}
 	}
 	return out, nil
 }
-func (f *fake) CreateUniversity(_ context.Context, _, name, slug, _ string) (University, bool, error) {
+func (f *fake) Countries(context.Context) ([]Place, error) {
+	return []Place{{Name: "India", Count: 2}}, nil
+}
+func (f *fake) States(context.Context, string) ([]Place, error) {
+	return []Place{{Name: "Uttarakhand", Count: 1}}, nil
+}
+func (f *fake) CreateUniversity(_ context.Context, _, name, slug, _, _ string) (University, bool, error) {
 	if u, ok := f.unis[slug]; ok {
 		return u, false, nil
 	}
@@ -150,3 +156,36 @@ func TestListsReturnEmptyArrayNotNull(t *testing.T) {
 
 var _ = auth.UserID // catalog handlers read the user from auth's context
 var _ = http.StatusOK
+
+func TestTaxonomyShape(t *testing.T) {
+	if len(taxonomy.Levels) < 4 {
+		t.Fatal("expected diploma, undergraduate, postgraduate and doctoral levels")
+	}
+	seen := map[string]bool{}
+	for _, l := range taxonomy.Levels {
+		for _, pr := range l.Programmes {
+			key := l.Key + "/" + pr.Name
+			if seen[key] {
+				t.Fatalf("duplicate programme %s", key)
+			}
+			seen[key] = true
+			if pr.Group != "" {
+				if _, ok := taxonomy.Groups[pr.Group]; !ok {
+					t.Fatalf("%s refers to the missing group %q", pr.Name, pr.Group)
+				}
+			}
+		}
+	}
+	for g, list := range taxonomy.Groups {
+		dup := map[string]bool{}
+		for _, b := range list {
+			if dup[b] {
+				t.Fatalf("group %s repeats %q", g, b)
+			}
+			dup[b] = true
+		}
+	}
+	if !isCurated("  b.tech ") || !isCurated("computer science & engineering") || isCurated("Quantum Basket Weaving") {
+		t.Fatal("curated-name check")
+	}
+}

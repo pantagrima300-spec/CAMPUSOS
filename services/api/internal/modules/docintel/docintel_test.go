@@ -150,3 +150,32 @@ func has(fs []string, f string) bool {
 	}
 	return false
 }
+
+func TestOCRPagesAreFlaggedUnverified(t *testing.T) {
+	text := strings.Repeat("The course introduces data structures and how they are implemented and analysed in practice. ", 4)
+	ocr := AnalysePage(1, text, MethodOCRVision)
+	plain := AnalysePage(1, text, "text_layer")
+	has := func(p PageInfo) bool {
+		for _, f := range p.Flags {
+			if f == FlagOCR {
+				return true
+			}
+		}
+		return false
+	}
+	if !has(ocr) || has(plain) {
+		t.Fatalf("only OCR pages carry %s: ocr=%v plain=%v", FlagOCR, ocr.Flags, plain.Flags)
+	}
+	if ocr.Confidence != plain.Confidence {
+		t.Fatal("the readability score must not be adjusted: it never claimed to measure OCR accuracy")
+	}
+	if a := Analyse([]string{text}, MethodOCRVision, ""); a.Status != "needs_review" {
+		t.Fatalf("a document read by OCR always needs the student's review, got %q", a.Status)
+	}
+	if a := Analyse([]string{text}, "text_layer", ""); a.Status == "needs_review" && len(a.Items) == 0 {
+		t.Fatalf("control: ordinary prose should not need review: %+v", a.Status)
+	}
+	if extractionMethod(Source{Mime: "application/pdf", TextSource: "ocr_vision"}) != MethodOCRVision || extractionMethod(Source{Mime: "text/plain"}) != "plain_text" {
+		t.Fatal("extractionMethod")
+	}
+}

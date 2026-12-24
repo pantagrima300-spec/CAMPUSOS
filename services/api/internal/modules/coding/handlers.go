@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/AgrimaPant/campusos/services/api/internal/audit"
 	"github.com/AgrimaPant/campusos/services/api/internal/httpx"
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/auth"
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/catalog"
@@ -25,7 +26,11 @@ type Options struct {
 type Handler struct {
 	store Store
 	opt   Options
+	audit audit.Func
 }
+
+// WithAudit records each code execution (kind and language only, never the source).
+func (h *Handler) WithAudit(f audit.Func) *Handler { h.audit = f; return h }
 
 func NewHandler(s Store, o Options) *Handler {
 	if o.Notify == nil {
@@ -37,7 +42,7 @@ func NewHandler(s Store, o Options) *Handler {
 	if o.DailyLimit == 0 {
 		o.DailyLimit = 300
 	}
-	return &Handler{store: s, opt: o}
+	return &Handler{store: s, opt: o, audit: audit.Noop}
 }
 
 func (h *Handler) Routes() http.Handler {
@@ -216,6 +221,7 @@ func (h *Handler) enqueue(w http.ResponseWriter, r *http.Request, uid string, n 
 		return
 	}
 	h.opt.Notify()
+	h.audit(r.Context(), uid, "code."+n.Kind+":"+n.Language)
 	s, err := h.store.GetSubmission(r.Context(), uid, id)
 	if err != nil {
 		fail(w, err)

@@ -38,7 +38,7 @@ interface Item {
 }
 
 /** Only real, working destinations. Modules that are not built yet are listed separately and disabled. */
-const GROUPS: { title: string; items: Item[] }[] = [
+export const NAV_GROUPS: { title: string; items: Item[] }[] = [
   { title: "Overview", items: [{ to: "/", label: "Dashboard", icon: IconGrid, end: true }] },
   {
     title: "Academics",
@@ -66,6 +66,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       { to: "/documents", label: "Document Review", icon: IconList },
       { to: "/practice", label: "PracticeLab", icon: IconTarget },
       { to: "/coding", label: "Coding Arena", icon: IconCode },
+      { to: "/profile/learning", label: "Learning Profile", icon: IconChart },
       { to: "/mistakes", label: "Mistake Review", icon: IconList },
       { to: "/knowledge", label: "Knowledge Graph", icon: IconGraph },
       { to: "/insights", label: "Insights", icon: IconChart },
@@ -163,7 +164,7 @@ function Sidebar({ open, close, profile }: { open: boolean; close: () => void; p
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
           <nav aria-label="Sections">
-            {GROUPS.map((g) => (
+            {NAV_GROUPS.map((g) => (
               <div key={g.title} className="mb-3">
                 <div className="px-2.5 pt-1 pb-1 text-xs font-extrabold tracking-[.13em] text-muted uppercase">{g.title}</div>
                 {g.items.map((it) => (
@@ -267,6 +268,10 @@ function TopBar({ profile, openNav }: { profile: Profile; openNav: () => void })
               <Link to="/onboarding" role="menuitem" onClick={close} className={menuItem}>
                 <IconChevron className="-rotate-90" />
                 Edit workspace
+              </Link>
+              <Link to="/account" role="menuitem" onClick={close} className={menuItem}>
+                <IconChevron className="-rotate-90" />
+                Your data
               </Link>
               <button type="button" role="menuitem" onClick={() => void signOut()} className={menuItem}>
                 <IconLogout />

@@ -131,6 +131,13 @@ func (s *PGStore) RevokeRefreshToken(ctx context.Context, hash []byte) error {
 	return err
 }
 
+// RecentLoginFailures counts failed sign-ins for a user since the given time.
+func (s *PGStore) RecentLoginFailures(ctx context.Context, userID string, since time.Time) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE user_id = $1::uuid AND action = 'login_failed' AND created_at >= $2`, userID, since).Scan(&n)
+	return n, err
+}
+
 // Audit records a security event. Failure to audit is logged, not fatal.
 func (s *PGStore) Audit(ctx context.Context, userID, action string) {
 	var uid any

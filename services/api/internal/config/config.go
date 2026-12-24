@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -16,6 +17,9 @@ type Config struct {
 	HTTPAddr        string
 	DatabaseURL     string
 	LogLevel        string
+	PwnedCheck      bool   // PWNED_CHECK: refuse breached passwords via the Pwned Passwords range API (sends a 5-character hash prefix to a third party)
+	PwnedURL        string // PWNED_BASE_URL: override for a mirror or test; default https://api.pwnedpasswords.com
+	PDFWorkerPath   string // PDF_WORKER_PATH: isolated PDF parser executable; empty = parse inside the API process
 	CORSOrigins     []string
 	ShutdownTimeout time.Duration
 	RateLimitRPS    float64
@@ -28,8 +32,13 @@ type Config struct {
 	AccessTTL          time.Duration
 	RefreshTTL         time.Duration
 	CookieSecure       bool // Secure flag on the web refresh cookie
-	AI                 AIConfig
-	Code               CodeConfig
+	// AuditRetention is how long security-log rows are kept before the daily purge removes them.
+	AuditRetention time.Duration
+	// TrustedProxies are the networks of reverse proxies whose X-Forwarded-For header is believed (TRUSTED_PROXY_CIDRS).
+	// Empty means the connection's own address is the client, which is right when nothing sits in front of the API.
+	TrustedProxies []*net.IPNet
+	AI             AIConfig
+	Code           CodeConfig
 }
 
 // CodeConfig configures the Coding Arena. Without RunnerURL the arena can store problems but refuses to run
@@ -54,6 +63,10 @@ type AIConfig struct {
 	EmbedModel   string
 	EmbedAPIKey  string
 	DailyLimit   int // questions per student per rolling 24 hours
+	// OCR sends scanned PDFs to the generation provider's vision model. Off unless the operator turns it on
+	// (AI_OCR_ENABLED=true) because it moves students' files to a third party; it also needs AI_API_KEY.
+	OCREnabled bool
+	OCRModel   string
 	// Cosine similarity below which a vector match is ignored; 0 keeps every nearest neighbour.
 	MinSimilarity float64
 }
@@ -78,6 +91,7 @@ func load(get func(string) string) (Config, error) {
 		JWTSecret:          []byte(get("JWT_SECRET")),
 		AccessTTL:          15 * time.Minute,
 		RefreshTTL:         30 * 24 * time.Hour,
+		AuditRetention:     365 * 24 * time.Hour,
 	}
 	c.CookieSecure = c.Env == "production"
 
@@ -92,6 +106,26 @@ func load(get func(string) string) (Config, error) {
 	case "development", "test", "production":
 	default:
 		errs = append(errs, fmt.Errorf("CAMPUSOS_ENV must be development, test or production, got %q", c.Env))
+	}
+	if v := get("AUDIT_RETENTION_DAYS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 30 || n > 3650 {
+			errs = append(errs, fmt.Errorf("AUDIT_RETENTION_DAYS must be between 30 and 3650, got %q", v))
+		} else {
+			c.AuditRetention = time.Duration(n) * 24 * time.Hour
+		}
+	}
+	for _, cidr := range splitList(get("TRUSTED_PROXY_CIDRS")) {
+		_, n, err := net.ParseCIDR(cidr)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("TRUSTED_PROXY_CIDRS: %q is not a CIDR such as 172.28.0.0/24", cidr))
+			continue
+		}
+		if ones, _ := n.Mask.Size(); ones == 0 {
+			errs = append(errs, errors.New("TRUSTED_PROXY_CIDRS must not trust every address (a /0 network)"))
+			continue
+		}
+		c.TrustedProxies = append(c.TrustedProxies, n)
 	}
 	if v := get("API_SHUTDOWN_TIMEOUT_SECONDS"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -136,6 +170,26 @@ func load(get func(string) string) (Config, error) {
 	c.AI = AIConfig{
 		APIKey: get("AI_API_KEY"), BaseURL: envOr(get, "AI_BASE_URL", "https://api.anthropic.com"), Model: envOr(get, "AI_MODEL", "claude-sonnet-5-6"),
 		EmbedBaseURL: get("EMBED_BASE_URL"), EmbedModel: get("EMBED_MODEL"), EmbedAPIKey: get("EMBED_API_KEY"), DailyLimit: 60,
+	}
+	c.AI.OCRModel = envOr(get, "AI_OCR_MODEL", c.AI.Model)
+	c.PDFWorkerPath = get("PDF_WORKER_PATH")
+	c.PwnedURL = get("PWNED_BASE_URL")
+	switch strings.ToLower(get("PWNED_CHECK")) {
+	case "", "false", "0":
+	case "true", "1":
+		c.PwnedCheck = true
+	default:
+		errs = append(errs, errors.New("PWNED_CHECK must be true or false"))
+	}
+	switch get("AI_OCR_ENABLED") {
+	case "", "false":
+	case "true":
+		c.AI.OCREnabled = true
+		if c.AI.APIKey == "" {
+			errs = append(errs, errors.New("AI_OCR_ENABLED=true needs AI_API_KEY (OCR uses the same provider)"))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("AI_OCR_ENABLED must be true or false, got %q", get("AI_OCR_ENABLED")))
 	}
 	if v := get("AI_DAILY_QUESTION_LIMIT"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -185,6 +239,16 @@ func load(get func(string) string) (Config, error) {
 			}
 		}
 	}
+	if c.Env == "production" && len(c.JWTSecret) >= 32 {
+		if why := weakSecret(c.JWTSecret); why != "" {
+			errs = append(errs, fmt.Errorf("JWT_SECRET is not acceptable in production: %s (generate with: openssl rand -base64 48)", why))
+		}
+	}
+	if c.Env == "production" && c.Code.RunnerURL != "" && len(c.Code.RunnerToken) >= 32 {
+		if why := weakSecret([]byte(c.Code.RunnerToken)); why != "" {
+			errs = append(errs, fmt.Errorf("RUNNER_TOKEN is not acceptable in production: %s", why))
+		}
+	}
 	if c.Env == "production" {
 		for _, o := range c.CORSOrigins {
 			if o == "*" {
@@ -210,4 +274,23 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// weakSecret returns why a secret looks like a placeholder or a low-entropy value, or "" when it passes. It
+// cannot prove a secret is random; it catches the values people copy from an example file or type by hand.
+func weakSecret(b []byte) string {
+	distinct := map[byte]struct{}{}
+	for _, c := range b {
+		distinct[c] = struct{}{}
+	}
+	if len(distinct) < 16 {
+		return fmt.Sprintf("only %d distinct characters", len(distinct))
+	}
+	low := strings.ToLower(string(b))
+	for _, w := range []string{"replace", "change-me", "changeme", "example", "placeholder", "your-secret", "password", "secret", "test"} {
+		if strings.Contains(low, w) {
+			return fmt.Sprintf("contains %q, which looks like a placeholder", w)
+		}
+	}
+	return ""
 }

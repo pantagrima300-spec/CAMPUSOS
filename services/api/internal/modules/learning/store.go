@@ -10,6 +10,51 @@ import (
 // Store reads the raw rows the profile is computed from. Every statement filters by user_id.
 type Store interface {
 	Load(ctx context.Context, uid string, now time.Time) (Inputs, error)
+	// RevisionContext returns the node-to-topic links and the topics that already have a planned session today or later.
+	RevisionContext(ctx context.Context, uid string, now time.Time) (links map[string]TopicLink, planned map[string]string, err error)
+}
+
+func (s *PGStore) RevisionContext(ctx context.Context, uid string, now time.Time) (map[string]TopicLink, map[string]string, error) {
+	links, planned := map[string]TopicLink{}, map[string]string{}
+	rows, err := s.pool.Query(ctx, `
+SELECT n.id::text, t.id::text, t.title, sub.name
+  FROM knowledge_nodes n
+  JOIN topics t ON t.id = n.topic_id AND t.user_id = n.user_id
+  JOIN subjects sub ON sub.id = t.subject_id AND sub.user_id = t.user_id
+ WHERE n.user_id = $1::uuid AND n.status = 'confirmed'`, uid)
+	if err != nil {
+		return nil, nil, err
+	}
+	for rows.Next() {
+		var l TopicLink
+		if err := rows.Scan(&l.NodeID, &l.TopicID, &l.Topic, &l.Subject); err != nil {
+			rows.Close()
+			return nil, nil, err
+		}
+		links[l.NodeID] = l
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, nil, err
+	}
+
+	rows, err = s.pool.Query(ctx, `
+SELECT topic_id::text, to_char(min(on_date), 'YYYY-MM-DD')
+  FROM study_sessions
+ WHERE user_id = $1::uuid AND status = 'planned' AND on_date >= ($2::timestamptz)::date
+ GROUP BY topic_id`, uid, now)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, d string
+		if err := rows.Scan(&id, &d); err != nil {
+			return nil, nil, err
+		}
+		planned[id] = d
+	}
+	return links, planned, rows.Err()
 }
 
 type PGStore struct{ pool *pgxpool.Pool }

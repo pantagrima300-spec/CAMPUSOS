@@ -2,8 +2,10 @@ package assistant
 
 import (
 	"bytes"
+	"compress/zlib"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 	"unicode/utf8"
@@ -62,7 +64,8 @@ func Extract(kind Kind, data []byte) (pages []Page, err error) {
 		total += len(pages[i].Text)
 	}
 	if total == 0 {
-		return nil, ErrNoText
+		// The pages are returned with the error so a scanned PDF can still be stored (with its page count) to wait for OCR.
+		return pages, ErrNoText
 	}
 	if total > MaxTextBytes {
 		return nil, ErrTextTooBig
@@ -70,9 +73,24 @@ func Extract(kind Kind, data []byte) (pages []Page, err error) {
 	return pages, nil
 }
 
-// extractPDF reads text page by page. The parser is third-party code fed untrusted input, so a
-// panic on a malformed file is converted into an error instead of crashing the API.
-func extractPDF(data []byte) (pages []Page, err error) {
+// extractPDF reads text page by page, in an isolated worker process when one is configured (see pdfworker.go).
+// The parser is third-party code fed untrusted input.
+func extractPDF(data []byte) ([]Page, error) {
+	r, err := runPDF("extract", data)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.err(); err != nil {
+		return nil, err
+	}
+	pages := make([]Page, len(r.Pages))
+	for i, p := range r.Pages {
+		pages[i] = Page{Number: p.N, Text: p.Text}
+	}
+	return pages, nil
+}
+
+func extractPDFUnguarded(data []byte) (pages []Page, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			pages, err = nil, fmt.Errorf("could not read this PDF (it may be corrupt or encrypted)")
@@ -97,4 +115,65 @@ func extractPDF(data []byte) (pages []Page, err error) {
 		pages = append(pages, Page{Number: i, Text: txt}) // keep empty pages so numbering stays true
 	}
 	return pages, nil
+}
+
+// PDFPageCount returns the number of pages without extracting text, with the same isolation as extractPDF.
+func PDFPageCount(data []byte) (int, error) {
+	r, err := runPDF("count", data)
+	if err != nil {
+		return 0, err
+	}
+	if err := r.err(); err != nil {
+		return 0, err
+	}
+	return r.Count, nil
+}
+
+func pdfPageCount(data []byte) (n int, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			n, err = 0, fmt.Errorf("could not read this PDF (it may be corrupt or encrypted)")
+		}
+	}()
+	rd, e := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
+	if e != nil {
+		return 0, fmt.Errorf("could not read this PDF (it may be corrupt or encrypted)")
+	}
+	return rd.NumPage(), nil
+}
+
+// checkInflateBudget inflates every zlib stream in the file into a counter and fails once the total passes budget.
+func checkInflateBudget(data []byte, budget int64) error {
+	remaining := budget
+	pos := 0
+	for {
+		i := bytes.Index(data[pos:], []byte("stream"))
+		if i < 0 {
+			return nil
+		}
+		start := pos + i + len("stream")
+		pos = start
+		if start >= 3 && bytes.HasSuffix(data[:start], []byte("endstream")) {
+			continue
+		}
+		// the data begins after a CRLF or LF
+		if start < len(data) && data[start] == '\r' {
+			start++
+		}
+		if start < len(data) && data[start] == '\n' {
+			start++
+		} else {
+			continue
+		}
+		zr, err := zlib.NewReader(bytes.NewReader(data[start:]))
+		if err != nil {
+			continue // not a zlib stream
+		}
+		n, _ := io.Copy(io.Discard, io.LimitReader(zr, remaining+1))
+		zr.Close()
+		remaining -= n
+		if remaining < 0 {
+			return ErrPDFTooComplex
+		}
+	}
 }

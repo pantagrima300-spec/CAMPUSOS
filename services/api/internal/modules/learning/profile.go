@@ -280,6 +280,7 @@ func metrics() []Metric {
 		{"workload.completion_percent", "Done sessions divided by done plus skipped sessions (sessions still planned are excluded).", "study_sessions", "At least 5 finished sessions."},
 		{"revision.topics_with_due_questions", "Confirmed topics with at least one linked question whose review date has passed.", "Adaptive engine review dates", "Always shown."},
 		{"revision.stale_in_progress_topics", "Topics marked in progress that were last studied 14 or more days ago, or never.", "topics.last_studied_on", "Always shown."},
+		{"revision.suggestions", "A confirmed topic is suggested when its estimate is weak (the whole 95% interval is under 60%, from at least 3 effective answers) or it has linked questions past their review date, it is linked to a planner topic, and that topic has no planned session today or later. At most 10, weakest first. Suggestions never change the plan.", "knowledge_nodes.topic_id, estimates, study_sessions (planned)", "3 effective answers for weak; a review date for due"},
 		{"mistakes", "Counts of likely causes of wrong answers, and questions missed 3 or more times, over the last 90 days. Causes are hypotheses, listed only with 3 or more observations.", "Error diagnosis rules over question_attempts", "At least 3 observations per cause."},
 	}
 }

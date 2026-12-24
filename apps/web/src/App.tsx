@@ -31,6 +31,8 @@ import { KnowledgePage } from "./features/knowledge/KnowledgePage";
 import { InsightsPage } from "./features/insights/InsightsPage";
 import { DocumentReviewPage } from "./features/docs/DocumentReviewPage";
 import { DiagnosisPage } from "./features/diagnosis/DiagnosisPage";
+import { LearningPage } from "./features/learning/LearningPage";
+import { AccountPage } from "./features/account/AccountPage";
 import { OptlabPage } from "./features/optlab/OptlabPage";
 import { PracticeHome } from "./features/practice/PracticeHome";
 import { PracticeLayout } from "./features/practice/PracticeLayout";
@@ -129,6 +131,8 @@ export default function App() {
         <Route path="session/:id" element={<SessionPage />} />
       </Route>
       <Route path="/documents" element={<Protected requireWorkspace render={() => <DocumentReviewPage />} />} />
+      <Route path="/profile/learning" element={<Protected requireWorkspace render={() => <LearningPage />} />} />
+      <Route path="/account" element={<Protected requireWorkspace={false} render={() => <AccountPage />} />} />
       <Route path="/mistakes" element={<Protected requireWorkspace render={() => <DiagnosisPage />} />} />
       <Route path="/optlab" element={<Protected requireWorkspace render={() => <OptlabPage />} />} />
       <Route path="/coding" element={<Protected requireWorkspace render={() => <CodingLayout />} />}>
@@ -144,7 +148,7 @@ export default function App() {
       </Route>
       <Route path="/knowledge" element={<Protected requireWorkspace render={() => <KnowledgePage />} />} />
       <Route path="/insights" element={<Protected requireWorkspace render={() => <InsightsPage />} />} />
-      <Route path="/assistant" element={<Protected requireWorkspace render={() => <AssistantPage />} />} />
+      <Route path="/assistant" element={<Protected requireWorkspace render={(p) => <AssistantPage displayName={p.user.display_name} />} />} />
       <Route path="/rooms" element={<Protected requireWorkspace render={() => <RoomsPage />} />} />
       <Route path="/rooms/:id" element={<Protected requireWorkspace render={() => <RoomPage />} />} />
       <Route path="*" element={<NotFound />} />

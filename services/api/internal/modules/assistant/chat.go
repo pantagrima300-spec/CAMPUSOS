@@ -216,6 +216,23 @@ func (h *Handler) getConversation(w http.ResponseWriter, r *http.Request, uid st
 		h.fail(w, r, err)
 		return
 	}
+	ids := make([]string, 0, len(ms))
+	for _, m := range ms {
+		if m.Role == "assistant" {
+			ids = append(ids, m.ID)
+		}
+	}
+	acts, err := h.store.ActionsForMessages(r.Context(), uid, ids)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	for i := range ms {
+		ms[i].Actions = acts[ms[i].ID]
+		if ms[i].Actions == nil {
+			ms[i].Actions = []ActionView{}
+		}
+	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"conversation": c, "messages": ms})
 }
 
@@ -261,6 +278,7 @@ type askIn struct {
 	Level        string   `json:"level"`
 	DocumentIDs  []string `json:"document_ids"`
 	AllowGeneral bool     `json:"allow_general"` // permit labelled answers from the model's own knowledge
+	AllowActions bool     `json:"allow_actions"` // the client can show confirmation cards, so the model may propose actions
 }
 
 type askOut struct {
@@ -273,15 +291,49 @@ const insufficientText = "I could not find anything relevant to this in the sele
 	"Try selecting different documents, rephrasing with words that appear in your notes, or allow general knowledge " +
 	"(it will be clearly labelled as not coming from your documents)."
 
-func (h *Handler) ask(w http.ResponseWriter, r *http.Request, uid string) {
+// askPlan is a validated question with its evidence and prompt, ready to send to the model. The question
+// is already stored (so it counts towards the daily limit); undo removes it if no answer is produced.
+type askPlan struct {
+	cid          string
+	conv         Conversation
+	in           askIn
+	user         MessageView
+	srcViews     []SourceView
+	sys          string
+	msgs         []Msg
+	maxTokens    int
+	undo         func()
+	insufficient bool // no evidence and general knowledge not allowed: answered without calling the model
+
+	// Actions: tools is set only when the generator can propose them and the server can run them.
+	tools    []Tool
+	refs     []SubjectRef
+	subjects map[string]string // the student's subject ids to names; the only ones a proposal may use
+	toolOnly bool              // no evidence for a Q&A answer: the model may still be asked for an action, and its text is discarded
+	fromDocs bool
+	now      time.Time
+}
+
+// answer is everything produced for one reply.
+type answer struct {
+	msg     NewMessage
+	cited   []CitedSource
+	shown   []SourceView
+	dropped int
+	actions []NewAction
+}
+
+// prepareAsk validates the request and gathers everything up to the model call. On failure it has already
+// written the error response and returns false.
+func (h *Handler) prepareAsk(w http.ResponseWriter, r *http.Request, uid string) (*askPlan, bool) {
 	cid, ok := pathID(w, r)
 	if !ok {
-		return
+		return nil, false
 	}
 	var in askIn
 	if err := httpx.DecodeJSON(w, r, &in); err != nil {
 		httpx.WriteError(w, err)
-		return
+		return nil, false
 	}
 	in.Content = strings.TrimSpace(strings.ToValidUTF8(in.Content, ""))
 	if in.Mode == "" {
@@ -299,51 +351,51 @@ func (h *Handler) ask(w http.ResponseWriter, r *http.Request, uid string) {
 	}
 	if len(fields) > 0 {
 		httpx.WriteError(w, httpx.Validation(fields))
-		return
+		return nil, false
 	}
 	if h.gen == nil {
 		httpx.WriteError(w, &httpx.Error{Status: 503, Code: "ai_unavailable", Message: "the AI assistant is not configured on this server; you can still search your documents"})
-		return
+		return nil, false
 	}
 	if !h.askLim.allow(uid) {
 		httpx.WriteError(w, tooMany())
-		return
+		return nil, false
 	}
 	ctx := r.Context()
 	if err := h.needConsent(ctx, uid); err != nil {
 		h.fail(w, r, err)
-		return
+		return nil, false
 	}
 	conv, err := h.store.GetConversation(ctx, uid, cid)
 	if err != nil {
 		h.fail(w, r, err)
-		return
+		return nil, false
 	}
 	used, err := h.store.CountUserMessagesSince(ctx, uid, h.now().Add(-24*time.Hour))
 	if err != nil {
 		h.fail(w, r, err)
-		return
+		return nil, false
 	}
 	if used >= h.daily {
 		httpx.WriteError(w, &httpx.Error{Status: 429, Code: "daily_limit", Message: "you have reached today's question limit; it resets on a rolling 24-hour basis"})
-		return
+		return nil, false
 	}
 	docs, ok := h.docSelection(w, r, uid, in.DocumentIDs)
 	if !ok {
-		return
+		return nil, false
 	}
 
 	history, err := h.store.RecentTurns(ctx, uid, cid, historyTurns)
 	if err != nil {
 		h.fail(w, r, err)
-		return
+		return nil, false
 	}
 	// The question is stored first so it counts towards the daily limit; it is removed again if the
 	// provider fails, so a failed call does not use up the student's quota.
 	userID, err := h.store.AddMessage(ctx, uid, NewMessage{ConversationID: cid, Role: "user", Content: in.Content, Mode: in.Mode}, nil)
 	if err != nil {
 		h.fail(w, r, err)
-		return
+		return nil, false
 	}
 	undo := func() { _ = h.store.DeleteMessage(context.WithoutCancel(ctx), uid, userID) }
 
@@ -354,7 +406,7 @@ func (h *Handler) ask(w http.ResponseWriter, r *http.Request, uid string) {
 		if err != nil {
 			undo()
 			h.fail(w, r, err)
-			return
+			return nil, false
 		}
 		for _, id := range spread(ids, readChunks) {
 			picked = append(picked, scored{ID: id})
@@ -362,99 +414,196 @@ func (h *Handler) ask(w http.ResponseWriter, r *http.Request, uid string) {
 		if len(picked) == 0 {
 			undo()
 			httpx.WriteError(w, httpx.Validation(map[string]string{"document_ids": "upload or select a document first"}))
-			return
+			return nil, false
 		}
 	} else {
 		picked, err = h.retrieve(ctx, uid, docs, in.Content, contextChunks)
 		if err != nil {
 			undo()
 			h.fail(w, r, err)
-			return
+			return nil, false
 		}
 	}
 	srcViews, err := h.sourceViews(ctx, uid, picked)
 	if err != nil {
 		undo()
 		h.fail(w, r, err)
-		return
+		return nil, false
 	}
 
-	userView := MessageView{ID: userID, Role: "user", Content: in.Content, Mode: string(in.Mode), Sources: []SourceView{}, CreatedAt: h.now()}
+	userView := MessageView{ID: userID, Role: "user", Content: in.Content, Mode: string(in.Mode), Sources: []SourceView{}, Actions: []ActionView{}, CreatedAt: h.now()}
 
-	// No evidence and general knowledge not allowed: answer deterministically, without calling the model.
+	plan := &askPlan{cid: cid, conv: conv, in: in, user: userView, srcViews: srcViews, undo: undo, now: h.now(), fromDocs: len(srcViews) > 0}
+	if tc, ok := h.gen.(ToolCapable); ok && tc.SupportsTools() && h.actionsOn() && in.AllowActions {
+		refs, err := h.store.ListSubjectRefs(ctx, uid)
+		if err != nil {
+			undo()
+			h.fail(w, r, err)
+			return nil, false
+		}
+		recent, err := h.store.CountActionsSince(ctx, uid, h.now().Add(-24*time.Hour))
+		if err != nil {
+			undo()
+			h.fail(w, r, err)
+			return nil, false
+		}
+		if recent < actionsPerDay {
+			plan.tools = actionTools()
+			plan.refs = refs
+			plan.subjects = make(map[string]string, len(refs))
+			for _, s := range refs {
+				plan.subjects[s.ID] = s.Name
+			}
+		}
+	}
+	// No evidence and general knowledge not allowed: answer deterministically, without calling the model,
+	// unless actions are on, in which case the model is asked only whether the student wants an action.
 	if len(srcViews) == 0 && !in.AllowGeneral {
-		h.respond(w, r, uid, conv, in, userView, NewMessage{ConversationID: cid, Role: "assistant", Content: insufficientText, Mode: in.Mode, Basis: "insufficient"}, nil, srcViews, 0)
-		return
+		if plan.tools == nil {
+			plan.insufficient = true
+			return plan, true
+		}
+		plan.toolOnly = true
+		plan.sys = actionOnlySystem + "\n\n" + actionsPrompt(plan.refs, plan.now)
+		plan.msgs = []Msg{{Role: "user", Content: in.Content}}
+		plan.maxTokens = 600
+		return plan, true
 	}
-
 	srcs := make([]Source, len(srcViews))
 	for i, v := range srcViews {
 		srcs[i] = Source{Ref: v.Ref, Title: v.Chunk.DocumentTitle, Page: v.Chunk.Page, Text: v.Chunk.Content}
 	}
-	sys, msgs := BuildPrompt(in.Mode, in.Level, in.Content, srcs, in.AllowGeneral, cleanHistory(history))
-	gctx, cancel := context.WithTimeout(ctx, 90*time.Second)
-	defer cancel()
-	maxTokens := 1200
+	plan.sys, plan.msgs = BuildPrompt(in.Mode, in.Level, in.Content, srcs, in.AllowGeneral, cleanHistory(history))
+	if plan.tools != nil {
+		plan.sys += "\n\n" + actionsPrompt(plan.refs, plan.now)
+	}
+	plan.maxTokens = 1200
 	if in.Mode == ModeQuiz {
-		maxTokens = 1800
+		plan.maxTokens = 1800
 	}
-	res, err := h.gen.Generate(gctx, GenRequest{System: sys, Messages: msgs, MaxTokens: maxTokens})
-	if err != nil {
-		undo()
-		h.fail(w, r, err)
-		return
+	return plan, true
+}
+
+// finish turns the model's output into the reply: citations are checked against the sources that were
+// actually supplied (markers that match none are removed) and action proposals are validated.
+func (p *askPlan) finish(res GenResult) answer {
+	// Tool calls are honoured only when tools were offered for this request (opt-in, capped, dispatcher set).
+	var actions []NewAction
+	if p.tools != nil {
+		actions = buildActions(res.ToolCalls, p.subjects, p.now, p.fromDocs)
 	}
-	text, refs, dropped := ParseCitations(res.Text, len(srcViews))
+	if p.toolOnly {
+		// The model's text is discarded: this call exists only to detect an action request, and a Q&A answer
+		// without evidence must stay the fixed "I could not find anything" reply.
+		if len(actions) == 0 {
+			return answer{msg: p.insufficientMessage(), shown: p.srcViews}
+		}
+		return answer{msg: NewMessage{ConversationID: p.cid, Role: "assistant", Content: actionOnlyText(len(actions)), Mode: p.in.Mode, Basis: "action", Model: res.Model, InputTokens: res.InputTokens, OutputTokens: res.OutputTokens}, actions: actions}
+	}
+	text, refs, dropped := ParseCitations(res.Text, len(p.srcViews))
 	basis := "insufficient"
 	switch {
 	case len(refs) > 0:
 		basis = "grounded"
-	case in.AllowGeneral:
+	case p.in.AllowGeneral:
 		basis = "general"
 	}
-	var cited []CitedSource
-	var shown []SourceView
-	for _, ref := range refs {
-		v := srcViews[ref-1]
-		cited = append(cited, CitedSource{Ref: ref, ChunkID: v.Chunk.ID, Score: v.Score})
-		shown = append(shown, v)
+	if strings.TrimSpace(text) == "" {
+		if len(actions) > 0 {
+			text, basis = actionOnlyText(len(actions)), "action"
+		} else {
+			text, basis = "I could not turn that into something I can do. Tell me the subject and the date, and I will try again.", "general"
+		}
 	}
-	h.respond(w, r, uid, conv, in, userView,
-		NewMessage{ConversationID: cid, Role: "assistant", Content: text, Mode: in.Mode, Basis: basis, Model: res.Model, InputTokens: res.InputTokens, OutputTokens: res.OutputTokens},
-		cited, shown, dropped)
+	var ans answer
+	for _, ref := range refs {
+		v := p.srcViews[ref-1]
+		ans.cited = append(ans.cited, CitedSource{Ref: ref, ChunkID: v.Chunk.ID, Score: v.Score})
+		ans.shown = append(ans.shown, v)
+	}
+	ans.msg = NewMessage{ConversationID: p.cid, Role: "assistant", Content: text, Mode: p.in.Mode, Basis: basis, Model: res.Model, InputTokens: res.InputTokens, OutputTokens: res.OutputTokens}
+	ans.dropped, ans.actions = dropped, actions
+	return ans
 }
 
-// respond persists the assistant message and writes the reply.
-func (h *Handler) respond(w http.ResponseWriter, r *http.Request, uid string, conv Conversation, in askIn, user MessageView, msg NewMessage, cited []CitedSource, shown []SourceView, dropped int) {
-	ctx := context.WithoutCancel(r.Context()) // the answer was paid for: save it even if the client went away
-	id, err := h.store.AddMessage(ctx, uid, msg, cited)
+func (p *askPlan) insufficientMessage() NewMessage {
+	return NewMessage{ConversationID: p.cid, Role: "assistant", Content: insufficientText, Mode: p.in.Mode, Basis: "insufficient"}
+}
+
+func (h *Handler) ask(w http.ResponseWriter, r *http.Request, uid string) {
+	plan, ok := h.prepareAsk(w, r, uid)
+	if !ok {
+		return
+	}
+	if plan.insufficient {
+		h.respond(w, r, uid, plan, answer{msg: plan.insufficientMessage(), shown: plan.srcViews})
+		return
+	}
+	gctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	res, err := h.gen.Generate(gctx, GenRequest{System: plan.sys, Messages: plan.msgs, MaxTokens: plan.maxTokens, Tools: plan.tools})
 	if err != nil {
-		if errors.Is(err, ErrBadRef) { // a cited document was deleted mid-request
-			httpx.WriteError(w, httpx.Conflict("source_changed", "a source document changed while answering; ask again"))
-			return
-		}
+		plan.undo()
 		h.fail(w, r, err)
 		return
 	}
-	if conv.Title == defaultTitle {
-		t := in.Content
+	h.respond(w, r, uid, plan, plan.finish(res))
+}
+
+// persist stores the assistant message and names the conversation after the first question.
+func (h *Handler) persist(r *http.Request, uid string, plan *askPlan, ans answer) (MessageView, error) {
+	msg, cited, shown := ans.msg, ans.cited, ans.shown
+	ctx := context.WithoutCancel(r.Context()) // the answer was paid for: save it even if the client went away
+	id, err := h.store.AddMessage(ctx, uid, msg, cited)
+	if err != nil {
+		return MessageView{}, err
+	}
+	if plan.conv.Title == defaultTitle {
+		t := plan.in.Content
 		if utf8.RuneCountInString(t) > 60 {
 			rs := []rune(t)
 			t = string(rs[:60]) + "…"
 		}
 		if t, ok := validTitle(t); ok {
-			_ = h.store.RenameConversation(ctx, uid, conv.ID, t)
+			_ = h.store.RenameConversation(ctx, uid, plan.conv.ID, t)
+		}
+	}
+	views := []ActionView{}
+	if len(ans.actions) > 0 {
+		views, err = h.store.CreateActions(ctx, uid, plan.cid, id, ans.actions, h.now().Add(actionTTL))
+		if err != nil {
+			_ = h.store.DeleteMessage(ctx, uid, id) // no orphan message without the actions it promised
+			return MessageView{}, err
 		}
 	}
 	basis, model := msg.Basis, msg.Model
-	am := MessageView{ID: id, Role: "assistant", Content: msg.Content, Mode: string(msg.Mode), Basis: &basis, CreatedAt: h.now(), Sources: shown}
+	am := MessageView{ID: id, Role: "assistant", Content: msg.Content, Mode: string(msg.Mode), Basis: &basis, CreatedAt: h.now(), Sources: shown, Actions: views}
 	if model != "" {
 		am.Model = &model
 	}
 	if am.Sources == nil {
 		am.Sources = []SourceView{}
 	}
-	httpx.WriteJSON(w, http.StatusOK, askOut{UserMessage: user, AssistantMessage: am, DroppedCitations: dropped})
+	return am, nil
+}
+
+// persistError maps a failed save to the error the client should see.
+func (h *Handler) persistError(w http.ResponseWriter, r *http.Request, err error) {
+	if errors.Is(err, ErrBadRef) { // a cited document was deleted mid-request
+		httpx.WriteError(w, httpx.Conflict("source_changed", "a source document changed while answering; ask again"))
+		return
+	}
+	h.fail(w, r, err)
+}
+
+// respond persists the assistant message and writes the reply.
+func (h *Handler) respond(w http.ResponseWriter, r *http.Request, uid string, plan *askPlan, ans answer) {
+	am, err := h.persist(r, uid, plan, ans)
+	if err != nil {
+		h.persistError(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, askOut{UserMessage: plan.user, AssistantMessage: am, DroppedCitations: ans.dropped})
 }
 
 // cleanHistory prepares earlier turns for the prompt: it starts with a user turn, and citation

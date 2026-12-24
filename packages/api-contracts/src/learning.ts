@@ -90,3 +90,69 @@ export const roomLearningSchema = z.object({
   as_of: z.string(),
 });
 export type RoomLearning = z.infer<typeof roomLearningSchema>;
+
+// ---- revision suggestions (advice only; nothing here changes the plan) ----
+
+export const revisionSuggestionSchema = z.object({
+  topic_id: guid,
+  topic: z.string(),
+  subject: z.string(),
+  node_id: guid,
+  node_title: z.string(),
+  reason: z.enum(["weak", "due"]),
+  text: z.string(),
+  attempts: z.number(),
+  estimate: z.number().nullable(),
+  low: z.number().nullable(),
+  high: z.number().nullable(),
+  due_now: z.number(),
+});
+
+export const revisionReportSchema = z.object({
+  items: list(revisionSuggestionSchema),
+  considered: z.number(),
+  not_linked: z.number(),
+  already_planned: z.number(),
+  statement: z.string(),
+});
+export type RevisionReport = z.infer<typeof revisionReportSchema>;
+
+// ---- goals (private targets; progress is computed by the server from the student's own data) ----
+
+export const GOAL_KINDS = ["topics_done", "practice_days", "study_minutes"] as const;
+export type GoalKind = (typeof GOAL_KINDS)[number];
+
+export const goalViewSchema = z.object({
+  id: guid,
+  kind: z.enum(GOAL_KINDS),
+  subject_id: guid.nullable(),
+  subject_name: z.string().optional(),
+  title: z.string(),
+  target: z.number(),
+  start_date: z.string(),
+  due_date: z.string(),
+  progress: z.number(),
+  percent: z.number(),
+  remaining: z.number(),
+  days_left: z.number(),
+  status: z.enum(["upcoming", "active", "met", "missed"]),
+});
+export type GoalView = z.infer<typeof goalViewSchema>;
+
+export const goalListSchema = z.object({
+  items: list(goalViewSchema),
+  kinds: list(z.object({ key: z.enum(GOAL_KINDS), label: z.string(), unit: z.string(), definition: z.string(), needs_subject: z.boolean() })),
+  limit: z.number(),
+  statement: z.string(),
+});
+export type GoalList = z.infer<typeof goalListSchema>;
+
+export const goalInputSchema = z.object({
+  kind: z.enum(GOAL_KINDS),
+  subject_id: guid.optional(),
+  title: z.string().max(80).optional(),
+  target: z.number().int().min(1).max(100000),
+  start_date: z.string().optional(),
+  due_date: z.string(),
+});
+export type GoalInput = z.infer<typeof goalInputSchema>;

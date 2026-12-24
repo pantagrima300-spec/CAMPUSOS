@@ -29,6 +29,8 @@ import { ProgressScreen } from "../features/practice/ProgressScreen";
 import { DocsScreen } from "../features/docs/DocsScreen";
 import { DocReviewScreen } from "../features/docs/DocReviewScreen";
 import { MistakesScreen } from "../features/diagnosis/MistakesScreen";
+import { LearningScreen } from "../features/learning/LearningScreen";
+import { AccountScreen } from "../features/account/AccountScreen";
 import { OptlabScreen } from "../features/optlab/OptlabScreen";
 import { OptlabResultScreen } from "../features/optlab/OptlabResultScreen";
 import { PracticeScreen } from "../features/practice/PracticeScreen";
@@ -94,6 +96,8 @@ function SignedIn() {
           <AppStack.Screen name="Docs" component={DocsScreen} />
           <AppStack.Screen name="DocReview" component={DocReviewScreen} />
           <AppStack.Screen name="Mistakes" component={MistakesScreen} />
+          <AppStack.Screen name="Learning" component={LearningScreen} />
+          <AppStack.Screen name="Account" component={AccountScreen} />
           <AppStack.Screen name="Optlab" component={OptlabScreen} />
           <AppStack.Screen name="OptlabResult" component={OptlabResultScreen} />
           <AppStack.Screen name="Practice" component={PracticeScreen} />

@@ -77,12 +77,15 @@ All rows belong to the caller. Another student's id returns `404`. Lists return 
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/universities?q=` | Up to 20 matches, verified names first |
+| GET | `/taxonomy` | Curated programme levels (diploma, undergraduate, postgraduate, doctoral), their programmes and the matching branch lists. Static, not an official register; clients also offer "Other" free text |
+| GET | `/countries` | Countries that have universities, with counts |
+| GET | `/states?country=` | States or regions of a country that have universities (empty for countries with no state data); 422 without `country` |
+| GET | `/universities?q=&country=&state=` | Matches, verified names first. 20 rows for a free-text search; up to 300 (`truncated: true` when cut) when browsing a country or state |
 | POST | `/universities` | `{name, country?}`. Returns the existing row (`200`) if the same slug exists, else `201` |
 | GET / POST | `/universities/{id}/departments` | list / add `{name}` |
 | GET / POST | `/departments/{id}/programmes` | list / add `{name, duration_terms?}` |
 
-Student-added entries are `source: "student"`, `verified: false`. Each student may add at most 25 entries (`429 quota_exceeded`).
+Names that match the taxonomy do not count toward the cap. Student-added entries are `source: "student"`, `verified: false`. Each student may add at most 25 entries (`429 quota_exceeded`).
 
 ## Planner (authenticated, prefix `/api/v1/planner`)
 
@@ -110,9 +113,13 @@ Student-added entries are `source: "student"`, `verified: false`. Each student m
 ## Assistant (authenticated, prefix `/api/v1/assistant`; all data private to the student)
 
 - `GET /status` (providers configured, consent, daily quota), `PUT|DELETE /consent`.
-- `GET|POST /documents` (POST is `multipart/form-data`: `file`, optional `title`, `subject_id`), `GET|PATCH|DELETE /documents/{id}`, `POST /documents/{id}/reprocess`, `GET /documents/{id}/chunks?after=&limit=`, `POST /search` (`{query, document_ids}`, retrieval only).
+- `GET|POST /documents` (POST is `multipart/form-data`: `file`, optional `title`, `subject_id`), `GET|PATCH|DELETE /documents/{id}`, `POST /documents/{id}/reprocess` (body `{method: stored_text|original|ocr, confirm_external}`; empty body = `stored_text`; `ocr` needs AI consent, `confirm_external:true` (422), a server OCR provider (503 `ocr_unavailable`), PDF original ≤20 pages, 60 pages/day (429 `ocr_daily_limit`); document and `/assistant/status` expose `text_source`, `needs_ocr`, `has_original`, `ocr`, `ocr_max_pages`, `ocr_pages_left`), `GET /documents/{id}/chunks?after=&limit=`, `POST /search` (`{query, document_ids}`, retrieval only).
 - `GET|POST /conversations`, `GET|PATCH|DELETE /conversations/{id}`, `POST /conversations/{id}/messages` (`{content, mode, level, document_ids, allow_general}`).
-- Answers carry `basis` (`grounded`, `general`, `insufficient`) and `sources` (`ref`, `score`, `chunk` with document title, page and text). `dropped_citations` counts invalid `[n]` markers the server removed.
+- `POST /conversations/{id}/messages/stream`: same body and same checks as `/messages`, answered as `text/event-stream`. Problems found before the answer starts (validation, consent, daily limit, unknown conversation or document, no AI provider) are ordinary JSON errors with the usual status. Otherwise: `start {user_message}`, zero or more `delta {text}`, then either `done {user_message, assistant_message, dropped_citations}` or `error {code, message}`. The `delta` text is a draft: citation markers are checked against the supplied sources only when the answer is complete, so clients must replace the draft with `assistant_message` from `done`. If the client disconnects or the provider fails, nothing is saved and the question does not count towards the daily limit.
+- `allow_actions` (optional, default false, on the ask body): the client can show confirmation cards. Only then may the model propose actions. Mobile does not send it yet.
+- Messages may carry `actions[]` (`id, kind, summary, fields, status, from_documents, expires_at, error, to`). Kinds: `navigate`, `create_assignment`, `create_exam`, `add_study_topic`. Basis `action` marks a reply that is only a proposal.
+- `POST /actions/{id}/confirm`: runs the stored proposal once, as the confirming student, through the normal endpoint (`POST /academics/assignments`, `/academics/exams`, `/planner/topics`), so every normal check applies. 404 if not yours, 409 `action_expired` (after 15 minutes) or `action_already_decided`. A refused endpoint stores `failed` with its message.
+- `POST /actions/{id}/cancel`: marks the proposal cancelled; 404 if not yours, 409 if already decided.- Answers carry `basis` (`grounded`, `general`, `insufficient`) and `sources` (`ref`, `score`, `chunk` with document title, page and text). `dropped_citations` counts invalid `[n]` markers the server removed.
 - Errors: 403 `consent_required`, 503 `ai_unavailable` (not configured), 503 `ai_busy`, 502 `ai_failed`, 429 `daily_limit` or `rate_limited`, 413 `too_large`, 409 `document_limit`. Documents or conversations that are not yours are 404; foreign ids in `document_ids` are 422.
 
 ## PracticeLab (authenticated, prefix `/api/v1/practice`; all data private to the student)
@@ -155,6 +162,8 @@ Student-added entries are `source: "student"`, `verified: false`. Each student m
 - `GET /profile`: per-subject progress (planner percent and practice accuracy with 95% interval, each `null` with a reason when evidence is thin), topic mastery estimates, 8-week practice consistency, study workload and completion rate, revision counts, mistake patterns, `metrics[]` with a definition, source and minimum evidence for every figure, and a `statement`. No composite score and no predictions.
 
 - `GET /sharing`, `PUT /sharing/{roomID}` (`{metrics: []}`, 204), `GET /rooms/{roomID}`: opt-in, per-room sharing of current-week activity counts (`weekly_active_days`, `weekly_study_minutes`). Private by default; ends when the student leaves or is removed; 404 for non-members and malformed ids; 422 for unknown metrics. Mastery and mistakes are never shareable.
+- `GET /revision-suggestions`: weak or due topics worth revising, as **advice only** (it never writes to the plan). A topic is suggested when its estimate is weak (whole 95% interval under 60%, from at least 3 effective answers) or it has linked questions past their review date, its graph node is linked to a planner topic, and that topic has no planned session today or later. At most 10, weak first, each with `reason`, plain-language `text` and the evidence (`attempts`, `estimate`, `low`, `high`, `due_now`). `not_linked` and `already_planned` count what was left out and why; `considered` counts topics with any practice evidence.
+- `GET|POST /goals`, `PUT|DELETE /goals/{id}`: private learning goals. Kinds: `topics_done` (needs `subject_id`; target at most the subject's topic count), `practice_days` (target at most the days in the range), `study_minutes`. Body `{kind, subject_id?, title?, target, start_date?, due_date}` (start defaults to today, due date today or later, at most 366 days, title at most 80 characters, 20 goals at most). `PUT` changes only `{title, target, due_date}`; a past due date may be kept unchanged. Every goal is returned with computed `progress`, `percent` (capped at 100), `remaining`, `days_left` (including the due date) and `status` (`upcoming|active|met|missed`); the list also returns `kinds[]` with each kind's definition. Another student's goal or subject is 404/422 exactly like a missing one. Progress is never accepted from the client.
 
 ## Career (authenticated, prefix `/api/v1/career`; all data private to the student; another student's id returns 404)
 
@@ -229,6 +238,11 @@ Limits: 2 experiments run at once server-wide; jobs left queued or running by a 
 | `GET /diagnosis/coding/{id}` | One submission with its diagnosis. `?hint=1..3` adds that hint level only; level 3 includes the failing test (the student's own). 422 for another level, 409 when there is nothing to hint about |
 | `GET /diagnosis/coding/patterns` | Cause counts (3 or more only, plus `unclear`) and problems failed 3 or more times |
 | `PUT /diagnosis/coding/{id}/feedback` | `{verdict, corrected_category?}` as for practice answers; 409 for an undiagnosed submission |
+
+## Account (authenticated, prefix `/api/v1/me`)
+
+- `DELETE /me` body `{password}` → 200 `{deleted, rooms_handed_over, rooms_deleted, statement}`; 422 `password` if wrong. Irreversible.
+- `GET /me/export` → attachment `campusos-export.json` (own rows only; see `docs/security.md`).
 
 ## Planned
 

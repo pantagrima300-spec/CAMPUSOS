@@ -36,8 +36,37 @@ jobs:
       - name: gofmt
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
-      - run: go test ./... -race -count=1
+      - name: tests (race detector; integration tests must not skip)
+        run: |
+          go test ./... -race -count=1 -v 2>&1 | tee test.log
+          test "${PIPESTATUS[0]}" -eq 0
+          # TestJudgeAgainstRealRunner needs a running code-runner with Docker images; every other skip is a failure.
+          if grep -- '--- SKIP' test.log | grep -v TestJudgeAgainstRealRunner; then echo "tests were skipped although a database is configured"; exit 1; fi
       - run: go build ./...
+      - name: backup restore drill (dump, restore into a scratch database, compare every table)
+        working-directory: .
+        env:
+          PGHOST: localhost
+          PGUSER: campusos
+          PGPASSWORD: ci-only-password
+          PGDATABASE: campusos_test
+        run: bash scripts/restore-drill.sh
+
+  code-runner:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/code-runner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/code-runner/go.mod
+          cache: false
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - run: go vet ./...
+      - run: go test ./... -count=1
 
   js:
     runs-on: ubuntu-latest

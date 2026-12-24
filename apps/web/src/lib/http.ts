@@ -82,3 +82,66 @@ export async function httpBlob(path: string, token: string | null): Promise<Blob
   if (!res.ok) throw await toError(res);
   return res.blob();
 }
+
+export interface SseEvent {
+  event: string;
+  data: unknown;
+}
+
+/**
+ * POSTs JSON and reads a text/event-stream reply, calling onEvent for each event as it arrives.
+ * A non-2xx reply (validation, quota, auth) is an ordinary JSON error and becomes ApiRequestError before any
+ * event is read. Resolves when the stream ends; aborting `signal` rejects with an AbortError.
+ */
+export async function httpStream(path: string, body: unknown, opts: { token?: string | null; signal?: AbortSignal }, onEvent: (e: SseEvent) => void): Promise<void> {
+  const headers: Record<string, string> = { Accept: "text/event-stream", "Content-Type": "application/json", "X-Client": "web" };
+  if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${API_PREFIX}${path}`, { method: "POST", headers, body: JSON.stringify(body), credentials: "include", signal: opts.signal });
+  } catch (cause) {
+    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+    throw new ApiRequestError("Cannot reach the CampusOS API. Check your connection and try again.", 0, "network_error");
+  }
+  if (!res.ok) throw await toError(res);
+  if (!res.body) throw new ApiRequestError("Unexpected response from the API.", res.status, "bad_response");
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  const flush = (block: string) => {
+    let event = "message";
+    const data: string[] = [];
+    for (const line of block.split("\n")) {
+      if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+    }
+    if (data.length === 0) return;
+    try {
+      onEvent({ event, data: JSON.parse(data.join("\n")) as unknown });
+    } catch (e) {
+      if (e instanceof SyntaxError) throw new ApiRequestError("Unexpected response from the API.", res.status, "bad_response");
+      throw e;
+    }
+  };
+  try {
+    for (;;) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (cause) {
+        if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
+        throw new ApiRequestError("The connection dropped before the answer finished.", 0, "network_error");
+      }
+      if (chunk.done) break;
+      buf += decoder.decode(chunk.value, { stream: true }).replace(/\r\n/g, "\n");
+      let i: number;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        flush(buf.slice(0, i));
+        buf = buf.slice(i + 2);
+      }
+    }
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+  if (buf.trim()) flush(buf);
+}

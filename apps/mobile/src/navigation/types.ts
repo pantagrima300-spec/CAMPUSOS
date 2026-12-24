@@ -26,6 +26,8 @@ export type AppStackParams = {
   Docs: undefined;
   DocReview: { id: string };
   Mistakes: undefined;
+  Learning: undefined;
+  Account: undefined;
   Optlab: undefined;
   OptlabResult: { id: string };
   Coding: undefined;

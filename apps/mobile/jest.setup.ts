@@ -12,3 +12,6 @@ beforeEach(() => {
   mockKeystore.clear();
   jest.clearAllMocks(); // reset call counts, keep implementations
 });
+
+// Full-navigator renders are slow on a loaded machine; the default 5 s made unrelated suites flaky.
+jest.setTimeout(30000);

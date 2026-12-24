@@ -530,3 +530,77 @@ Built: migration 0022 (+ rollback), per-room opt-in sharing of two current-week 
 Tests: 1 unit, 1 PostgreSQL integration (privacy defaults, leak check on the response body, membership, blocks, cascade), 2 contract.
 
 Not done: screens (slice C), workflows and planner revision suggestions (slice C), goals (decision open), caching for large rooms.
+
+## Evolution Phase 7 (slice C): workflows, revision suggestions and screens
+
+Built: `GET /api/v1/learning/revision-suggestions` (the last link of the study loop: practice results feed a suggestion in the planner, never an automatic change); `TestStudyLoopChain`, an integration test that walks syllabus, planner topics, confirmed graph nodes, planned sessions, practice answers, adaptive estimates, mistakes, learning profile and suggestion through the public API, with a named assertion per link; web page `/profile/learning` and mobile `Learning` screen (empty-profile honesty, planner progress and practice accuracy shown separately, "how this is calculated" per figure, per-room sharing controls); contract `revisionReportSchema`.
+
+Tests: 3 unit (rules, evidence floor, cap), 1 chain integration (checked by breaking one link on purpose: the test failed and named it), 2 contract, 3 web, 3 mobile.
+
+Not done / decisions: **learning goals were not built** (the owner has not answered; it would add one table and is a separate decision). The suggestion list is a small rule, not a validated model: the 60% line is borrowed from the adaptive module and the 10-item cap is a convention. No evidence yet that following the suggestions improves results. The "in-process event step" in the original plan was not needed: each link is an ordinary function or endpoint, which the chain test covers without a broker. Not viewed in a browser with real data yet; mobile never run on a device.
+
+## Evolution Phase 7 (goals)
+
+Built: migration 0025 (+ rollback), private learning goals of three kinds with progress computed on read, `GET|POST /learning/goals`, `PUT|DELETE /learning/goals/{id}`, contracts, a Goals section on the web Learning Profile and the mobile Learning screen (progress bar with a text equivalent, create, delete, server field errors).
+
+Tests: 2 unit, 1 PostgreSQL integration, 2 contract, 3 web, 3 mobile.
+
+Not done / limits: no pace or on-track verdict (by design), no editing of a goal in the UI (the API supports it), no recurring goals, no reminders. Goal progress depends on student-set topic and session status. Not viewed in a browser with real data; mobile never run on a device.
+
+## Evolution Phase 8 slice A (privacy, audit, HSTS): built
+
+Built: account deletion with password re-entry and room handover, own-data JSON export, audit events with a retention purge, HSTS in production, web page `/account` ("Your data") and mobile `Account` screen. Verified by Go integration tests against PostgreSQL (schema-driven deletion test, handover, export contents, audit rows, purge; mutation-checked: removing the handover and adding an unreviewed table both fail), web tests and mobile tests. Limits are listed in `docs/security.md`. Not done: slices B and C below; no dependency scanning (not permitted yet); not exercised in a browser or on a device.
+
+## Evolution Phase 8 slice B (verification and operations): built
+
+Built: `internal/app` (shared module wiring), route-inventory test, migration round-trip test, production secret validation, trusted-proxy client IP (`TRUSTED_PROXY_CIDRS`), `scripts/verify.sh`, `scripts/backup.sh`, `scripts/restore-drill.sh`, CI additions, `infra/docker-compose.prod.yml` + `Caddyfile` + `prod.env.example`, and a rewritten `docs/deployment.md`. See `docs/testing.md` and `docs/deployment.md` for what was verified. **Not done / not verified:** the production stack has not been run (needs a host name and a Caddy image download); CI changes have not run on GitHub; no off-site or encrypted backups, scheduling, or point-in-time recovery; no monitoring beyond health probes and logs; no staging. Slice C (load measurements, query plans, security review) is next.
+
+## Evolution Phase 8 slice C (performance and security review): built
+
+Built: `cmd/loadtest` (stdlib load tool), `scripts/loadtest/{run.sh,seed.sql}` (scratch database with synthetic volume, optional `auto_explain` capture), `docs/performance.md` (measured numbers and limits), `docs/security-review.md` (ASVS-style self-review with verified / read / open marks). Findings: zero errors in 23,000 requests; slowest route `/learning/profile` at 75 ms p50 with 360 answers per student and 162 ms with 3,600; every heavy query used an index scan, so **no index or migration was added**. **Not done:** no dependency or image scanning (needs permission), no write-path, WebSocket, upload, login or code-runner load, no cross-tenant sweep over every route, no independent review. The security review lists six open items in priority order. This completes the planned Phase 8 slices; the production stack and the CI changes have still never run.
+
+## Evolution Phase 8: cross-tenant sweep (built)
+
+`TestCrossTenantSweep` closes the biggest "read, not tested" item in the security review: all 213 routes, about 23,000 requests, victim seeded in all 51 user tables. No leak and no data change found; mutation-checked by removing an owner filter on one read and one delete. Limits: generic request bodies mostly fail validation before ownership checks, no valid invite codes or tickets, attacker is unrelated to the victim (no room-member roles). See `docs/security-review.md`.
+
+## Evolution Phase 8 (hardening and production readiness): plan
+
+Audited the foundation and wrote `docs/hardening.md` (merged with original Phase 10): what exists with evidence, seven ranked gaps, three slices (A privacy, audit and headers; B reproducible verification and operations; C performance and security review), acceptance criteria and honest limits. **No code was changed.** Four decisions are open (hosting target, permission to run dependency scanners, rooms owned by a deleted student, export scope).
+
+## Evolution Phase 5 (slice B): originals, OCR, reprocessing
+
+Built: originals in PostgreSQL (0026), scanned PDFs accepted (`needs_ocr`), opt-in external vision-API OCR with per-run confirmation and quotas, reprocess methods `stored_text|original|ocr`, OCR pages flagged `ocr_unverified`, web and mobile controls. Details and decisions: `docs/document-intelligence.md`.
+
+Limitations: OCR never run against a real provider (quality unverified); scans always leave the server (no local OCR); synchronous, 20 pages/run; pre-0026 documents have no original; originals not encrypted at application level; assistant indexing not gated on review.
+
+## Evolution Phase 8: final status review (2026-12-24)
+
+**Planned slices:** A (privacy, audit, headers), B (reproducible verification, operations), C (performance, security review): all built. **Follow-ups built after the slices, each tested:** cross-tenant sweep (as a stranger, as a room member, and 35 valid-body reference attacks with positive controls), document-parser fuzz targets, a PDF decompression-bomb fix, PDF parsing in an isolated worker process, per-account sign-in throttle plus common-password list, opt-in breached-password check, and a first real run of the production stack (one defect found and fixed). Phase 5 slice B (originals, OCR, reprocessing) was reviewed in the same stretch (two defects fixed).
+
+**Evidence at this review:** `scripts/verify.sh` passes: gofmt, vet, build, 308 Go tests under the race detector (1 allowed skip: the real-runner judge), code-runner tests, JavaScript typecheck, web and mobile tests and the web build; backup restore drill passes (66 tables, migrations 0001 to 0026). The production stack was built and run once locally and torn down.
+
+**Defects found by this phase's own checks (and fixed):** OCR write timeout and quota race; PDF decompression bomb (18 s and 3.5 GiB for a 508 KiB file); inline script blocked by the production CSP; test-harness socket exhaustion and a room-timer seeding gap that had hidden the room view from the sweep.
+
+**Not verified, in order of importance:** dependency, image and secret scanning (never run, needs permission); the app in a real browser under the production CSP, and real certificate issuance; the CI workflow on GitHub; WebSocket traffic through the proxy; behaviour under write-path load; the real OCR provider; the code-runner on a production host; mobile on a device. Nothing here has had an independent review.
+
+**Known design limits kept on purpose:** the sign-in throttle is temporary (so a known email can be kept throttled); the breached-password check fails open; the PDF worker is not a sandbox; originals are not encrypted at the application level; in-memory rate limits and the OCR guard assume one API instance.
+
+**Verdict:** Phase 8's planned scope is complete and the evidence above is reproducible with one command. It is **not** a statement that the system is secure or production-ready: the scan, a browser run under the production CSP, the CI run and an independent review are still missing.
+
+## Assistant chat redesign: slice 2, streamed answers (web)
+
+**Built:** `POST /assistant/conversations/{id}/messages/stream` (server-sent events; contract in `api-spec.md`). `ask` was split into `prepareAsk` (validation, consent, daily limit, retrieval, prompt) and `askPlan.finish` (citation check) so the plain and streamed endpoints share every check. `AnthropicGenerator.Stream` parses the provider's event stream; a generator without `Stream` still works (the whole answer arrives as one piece). The web assistant shows the draft as it is written, with citation markers hidden until the checked final message replaces it, and has a Stop button.
+
+**Decisions and why:**
+- The draft is not trusted: citations are validated only once the answer is complete, so the grounding guarantee is unchanged. The cost is that `[n]` markers appear only at the end.
+- Stop, a dropped connection or a provider failure saves nothing and does not use up a question (the stored question is removed). A student could start and stop repeatedly to make the provider do unpaid-for work; the existing per-student ask rate limit bounds that, but it is not a cost cap.
+- The API's 60 s write timeout is lifted for this response only (3 minutes, the model call itself is capped at 90 s).
+- `infra/Caddyfile` sets `flush_interval -1` for `/api/*` so the proxy does not buffer events.
+
+**Tested:** provider event parser (normal, split pieces, overload, errors, early end, garbage, cancellation, consumer failure, no provider text in errors); end-to-end with a scripted streaming model against PostgreSQL (event order, reconciled citations, provider failure, deterministic no-evidence answer, JSON errors before streaming, privacy of conversations and documents, Stop cancels the model call and leaves no message and no quota use); web parser (chunks split inside a multi-byte character, CRLF, no trailing blank line, errors) and the chat screen (draft, Stop, failure, cut-off stream).
+
+**Not verified:** no real AI provider was ever called, so the Anthropic event format is implemented from its documentation and checked only against fakes. Streaming through the production Caddy proxy and a real browser over TLS was not run. Mobile still uses the non-streaming endpoint.
+
+## Assistant chat redesign: slice 3, confirm-gated actions (web)
+
+Built: migration 0027, tool calling in the provider layer (Anthropic `tool_use`, from documentation, fake-tested only), action validation and catalogue, confirm/cancel endpoints, confirmation cards in the web assistant, cross-tenant sweep coverage for `assistant_actions`. Tests: `modules/assistant/actions_test.go`, `integration/assistant_actions_test.go` (9 sections), web assistant tests. Not done: mobile cards, goals/practice-session/study-plan actions, real-provider run.

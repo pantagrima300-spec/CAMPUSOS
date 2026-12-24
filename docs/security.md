@@ -191,3 +191,49 @@ This is a student project. Report security issues privately to the repository ow
 ## Learning sharing (Phase 7B)
 
 Private by default. A sharing row needs live room membership (composite foreign key, cascade), is written only by the student about themselves, and exposes only two fixed current-week counts; the member view recomputes values server-side and returns only enabled keys. Non-members get 404 on both read and write; blocked pairs are hidden from each other.
+
+## Learning goals (Phase 7)
+
+Goals are private: every statement filters by `user_id`, and another student's goal id (or subject id) answers exactly like a missing one (404 on change/delete, a generic field error on create, so existence is not revealed). The subject link is a composite foreign key to `subjects(id, user_id)`, so a goal cannot point at someone else's subject even by a crafted id. Progress is computed by the server from the student's own rows; the client cannot submit it. Inputs are bounded (target 1 to 100000, 366-day span, 80-character title, 20 goals checked atomically in the insert). Goals are not part of room sharing.
+
+## Account deletion, export, audit and HSTS (Evolution Phase 8, slice A)
+
+- `DELETE /me` requires the current password in the body (wrong password: 422 on `password` and an `account.delete_denied` audit row), is rate limited like login, and returns a plain statement of what happened. `GET /me/export` streams the student's own rows as JSON (`schema_version` 1), excluding other people's messages, embeddings, binary columns, refresh tokens and the audit log.
+- Audited actions (action name and ids only, no content): `account.deleted`, `account.delete_denied`, `account.exported`, `doc.uploaded`, `doc.deleted`, `ai.consent_granted`, `ai.consent_revoked`, `code.<kind>:<language>`, `learning.sharing:<room>:<metrics>`. The deletion row is stored with no user id.
+- HSTS is sent only when `Env=production` (never on plain-HTTP development).
+- Known limits: access tokens already issued stay valid until they expire (JWT-only check), though any write by a deleted user fails on its foreign key; the export is streamed, so a mid-stream failure yields invalid JSON rather than a partial file that looks valid; deleted data remains in database backups until they rotate; repeated consent PUTs are audited each time.
+
+## Verification and operations (Evolution Phase 8, slice B)
+
+- **Every route needs a token unless reviewed.** `TestEveryRouteRequiresAuthentication` builds the API with the same wiring as the binary (`internal/app`), walks every registered route and calls it with no credentials: 213 protected routes must answer 401. The only exceptions are eight routes in a reviewed allow-list with a reason each (health probes, register, login, refresh, logout, and the room WebSocket, which uses a one-time ticket). A new route that forgets the auth middleware fails this test. Limit: it proves *unauthenticated* callers are refused, not that one student cannot reach another's data; that is covered per module by the isolation tests.
+- **Production refuses weak secrets.** With `CAMPUSOS_ENV=production`, `JWT_SECRET` and `RUNNER_TOKEN` are rejected when they contain placeholder words or have fewer than 16 distinct characters. Development and test accept them.
+- **Client address behind a proxy.** `TRUSTED_PROXY_CIDRS` lists the reverse proxy's network. Only requests whose direct peer is in that list have `X-Forwarded-For` read (right to left, skipping trusted hops). Without it the header is ignored, so a client cannot pick its own rate-limit bucket. A `/0` network is refused. A design flaw found while writing the deployment: without this, all students behind one proxy would share one rate-limit bucket.
+- **Backups** are dumps of all student data: encrypt, restrict, never commit. See `docs/deployment.md` for the restore drill and for what deletion does *not* do to old backups.
+
+## Document originals and OCR (Phase 5 slice B)
+- OCR sends the student's whole PDF to a third-party vision API. It is off unless the operator sets `AI_OCR_ENABLED` and an API key, and each run needs the student's AI consent plus an explicit per-run confirmation. Quotas: 20 pages/run, 60 pages/student/day. Provider errors are mapped without echoing bodies.
+- Originals are per-student (composite FK, 404 for others), are excluded from export (checksum only), and are deleted with the document or account. Audit: `doc.uploaded`, `doc.ocr`.
+- Both new tables are seeded in the cross-tenant sweep. OCR output is untrusted text (possible prompt injection in the scan), flagged `ocr_unverified`.
+
+## Sign-in throttle and common passwords (Phase 8 follow-up)
+- After 10 failed sign-ins for one account within 15 minutes, further sign-ins for that account get 429 `too_many_attempts`, even with the right password, until failures age out (counted from `audit_log` `login_failed`; `login_throttled` is audited). Deliberately temporary: a permanent lockout would let anyone lock a victim out. The per-IP rate limit still applies. Trade-off: an attacker who knows an email can keep that account unusable by repeating failures every 15 minutes (a bounded denial of service). The 429 does reveal that the email has an account, which registration (409) already does.
+- Registration refuses ~60 very common passwords from a built-in list (case-insensitive). This is **not** a breached-password check; a real one needs a breach corpus or a third-party range query, which needs the owner's decision.
+- Not done: per-IP/per-account distributed throttling across several API instances (it reads shared PostgreSQL, so it does hold across instances, but is not rate-optimised), CAPTCHA, MFA.
+
+## Isolated PDF parsing
+Untrusted PDFs are parsed in a separate `pdfworker` process (empty environment, killed after 30 s, CPU and memory rlimits on Linux, max 2 at a time) when `PDF_WORKER_PATH` is set; the Docker image sets it. Contains denial of service and parser crashes. It is not a sandbox against code execution (same OS user, filesystem and network). See `docs/document-intelligence.md`.
+
+## Breached-password check (Phase 8 follow-up)
+Registration can refuse passwords found in known breaches using the Pwned Passwords **range API** (k-anonymity), chosen by the owner over an offline list. Enable with `PWNED_CHECK=true` (**off by default**; `PWNED_BASE_URL` overrides the endpoint).
+- **What leaves the server:** only the first 5 hex characters of the password's SHA-1, to `api.pwnedpasswords.com`, with `Add-Padding: true`, no cookies or account data, and a generic User-Agent. The password and the rest of the hash stay local; matching happens here. The provider still learns that a registration happened on this server at that time (and the IP of the server, not the student). Redirects are not followed; timeout 2 s.
+- **Fails open:** if the service is unreachable or answers an error, registration proceeds and a warning is logged (never the password). A third-party outage must not stop students signing up, at the cost that the check can be skipped. Anyone who can block the server's outbound traffic can disable the check.
+- Refusal is any match with a count above zero (422 on `password`: "has appeared in a known data breach"). Padding rows (count 0) never count. The call is made only after the email and length checks pass and the common-password list did not already refuse, so junk requests cannot trigger outbound calls.
+- There is no password-change endpoint yet; when one is added it must call the same check.
+- Verified only against a fake range server in tests (exact request path and headers, padding rows, fail-open on down service and on 500). One live check was made on 2026-12-24 (owner-approved) through the real client code: the known-breached word "password" returned a count of 52,373,976 in about 0.5 s, and a random 32-character string returned 0, both with the padded response format parsed correctly. Only two 5-character hash prefixes were sent. That shows the endpoint and format work today; it says nothing about rate limits under load or long-term availability, and the live check is not part of the test suite (it would make every test run depend on a third party).
+- Not covered: existing accounts are not re-checked at sign-in; the check is only as good as the corpus (it cannot know new breaches, and a password absent from it is not "safe").
+
+## Assistant actions (slice 3)
+
+The model can only *propose*; the student confirms each action on a card. Controls: opt-in per request (`allow_actions`); fixed catalogue of four kinds, no delete or update; every field validated on the server (subject ids must belong to the student, lengths, dates 2000-2100, ranges); at most 3 proposals per message and 40 per student per day; proposals expire after 15 minutes; the summary shown is rendered by the server from the validated fields, not model text; confirmation is an atomic claim (a double click runs once) and executes through the normal endpoint with the student's own token, so ownership and rate limits still apply; tool calls are ignored when tools were not offered; audit rows `ai.action_confirmed.*` / `ai.action_failed.*`. If documents were in context the card is flagged "influenced by your documents".
+
+Residual risk: prompt injection in a document can still make the model *propose* something misleading. It cannot execute anything without a click, and the card shows exact fields, but a student who confirms without reading is not protected. Dates are shown with the offset the model gave (UTC if none). Tested only against fakes; no real provider has been called.

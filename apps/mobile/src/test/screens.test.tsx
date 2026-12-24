@@ -75,7 +75,7 @@ describe("RegisterScreen", () => {
     await fireEvent.changeText(screen.getByLabelText("Email"), "sam@example.com");
     await fireEvent.changeText(screen.getByLabelText("Password"), "short");
     await fireEvent.press(screen.getByText("Create account"));
-    expect(await screen.findByText("Use at least 10 characters")).toBeTruthy();
+    expect(await screen.findByText("Use at least 8 characters")).toBeTruthy();
     expect(api.count("POST /auth/register")).toBe(0);
   });
 });

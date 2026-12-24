@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AgrimaPant/campusos/services/api/internal/audit"
 	"github.com/AgrimaPant/campusos/services/api/internal/config"
 	"github.com/AgrimaPant/campusos/services/api/internal/database"
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/academics"
@@ -131,7 +132,7 @@ func TestAssistantEndToEnd(t *testing.T) {
 		Catalog:   catalog.NewHandler(catalog.NewPGStore(pool)),
 		Profile:   profile.NewHandler(profile.NewPGStore(pool)),
 		Academics: academics.NewHandler(academics.NewPGStore(pool)),
-		Assistant: assistant.NewHandler(assistant.NewPGStore(pool), log, assistant.Options{Generator: gen, Embedder: fakeEmb{}, DailyLimit: 12, MinSimilarity: 0.5, AskBurst: 100, UploadBurst: 100}),
+		Assistant: assistant.NewHandler(assistant.NewPGStore(pool), log, assistant.Options{Generator: gen, Embedder: fakeEmb{}, DailyLimit: 12, MinSimilarity: 0.5, AskBurst: 100, UploadBurst: 100}).WithAudit(audit.PG(pool)),
 	}))
 	defer ts.Close()
 	c := client{t: t, base: ts.URL + "/api/v1"}
@@ -413,6 +414,20 @@ func TestAssistantEndToEnd(t *testing.T) {
 
 	// --- revoking consent blocks further use ---
 	call(204, "DELETE", A("/consent"), tokA, nil)
+	// Security-relevant actions leave a trace made of an action name and an id, never content.
+	for _, action := range []string{"doc.uploaded:" + docID, "doc.deleted:" + docID} {
+		var n int
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action = $1`, action).Scan(&n)
+		if n != 1 {
+			t.Errorf("audit event %q recorded %d times, want 1", action, n)
+		}
+	}
+	var granted, revoked int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE action = 'ai.consent_granted'), count(*) FILTER (WHERE action = 'ai.consent_revoked')
+		FROM audit_log WHERE user_id = (SELECT id FROM users WHERE email = $1) AND created_at > now() - interval '10 minutes'`, emailA).Scan(&granted, &revoked)
+	if granted < 1 || revoked != 1 {
+		t.Errorf("consent events: granted %d, revoked %d", granted, revoked)
+	}
 	call(403, "POST", A("/conversations/"+conv+"/messages"), tokA, map[string]any{"content": "hi"})
 	call(403, "POST", A("/documents/"+pdfID+"/reprocess"), tokA, nil)
 

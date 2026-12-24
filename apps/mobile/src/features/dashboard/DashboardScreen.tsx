@@ -92,6 +92,12 @@ export function DashboardScreen({ navigation }: NativeStackScreenProps<AppStackP
       </Card>
 
       <Card>
+        <Text style={styles.cardTitle}>Learning profile</Text>
+        <Text style={styles.muted}>One honest view of your progress, topics worth revising, and what study rooms can see (nothing unless you choose).</Text>
+        <Button title="Open Learning profile" onPress={() => navigation.navigate("Learning")} />
+      </Card>
+
+      <Card>
         <Text style={styles.cardTitle}>Mistake Review</Text>
         <Text style={styles.muted}>See likely causes of your wrong answers and failed submissions, with hints that never reveal answers early.</Text>
         <Button title="Open Mistake Review" onPress={() => navigation.navigate("Mistakes")} />
@@ -141,6 +147,7 @@ export function DashboardScreen({ navigation }: NativeStackScreenProps<AppStackP
         </Card>
       ))}
 
+      <Button title="Your data" variant="secondary" onPress={() => navigation.navigate("Account")} />
       <Button
         title="Sign out"
         variant="secondary"

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { isValidAcademicYear, suggestAcademicYear, type Profile } from "@campusos/api-contracts";
+import { isValidAcademicYear, suggestAcademicYear, type Profile, type Taxonomy } from "@campusos/api-contracts";
 import { Button, ErrorBanner, Field } from "../../components/ui";
 import { ApiRequestError } from "../../lib/http";
 import * as api from "./catalogApi";
@@ -10,85 +10,18 @@ interface Props {
   existing: Profile["workspace"];
 }
 
-/** A picker that lists existing entries and lets the student add a missing one. */
-function PickerWithAdd({
-  label,
-  options,
-  value,
-  onChange,
-  onAdd,
-  disabled,
-  loading,
-  addLabel,
-}: {
-  label: string;
-  options: { id: string; name: string }[];
-  value: string;
-  onChange: (id: string) => void;
-  onAdd: (name: string) => Promise<{ id: string }>;
-  disabled?: boolean;
-  loading?: boolean;
-  addLabel: string;
-}) {
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const selectId = `pick-${label.toLowerCase().replace(/\W+/g, "-")}`;
+const OTHER = "__other";
+const nameOk = (v: string) => v.trim().length >= 2 && v.trim().length <= 120;
 
-  async function add() {
-    setBusy(true);
-    setErr(null);
-    try {
-      const created = await onAdd(name);
-      onChange(created.id);
-      setAdding(false);
-      setName("");
-    } catch (e) {
-      setErr(e instanceof ApiRequestError ? (Object.values(e.fields)[0] ?? e.message) : "Could not add this entry.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function Pick({ id, label, value, onChange, children }: { id: string; label: string; value: string; onChange: (v: string) => void; children: React.ReactNode }) {
   return (
     <div>
-      <label htmlFor={selectId} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-sm font-medium">
         {label}
       </label>
-      <select
-        id={selectId}
-        value={value}
-        disabled={disabled || loading}
-        onChange={(e) => onChange(e.target.value)}
-        className="mt-1 block w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm disabled:opacity-60"
-      >
-        <option value="">{loading ? "Loading…" : "Not selected"}</option>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.name}
-          </option>
-        ))}
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="mt-1 block w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm">
+        {children}
       </select>
-      {!disabled && !adding && (
-        <button type="button" onClick={() => setAdding(true)} className="mt-1 text-sm font-medium text-brand-700 underline">
-          {addLabel}
-        </button>
-      )}
-      {adding && (
-        <div className="mt-2 space-y-2 rounded-lg bg-canvas p-3">
-          <Field label={`New ${label.toLowerCase()} name`} value={name} onChange={(e) => setName(e.target.value)} />
-          {err && <ErrorBanner>{err}</ErrorBanner>}
-          <div className="flex gap-2">
-            <Button type="button" onClick={() => void add()} disabled={busy || name.trim().length < 2}>
-              {busy ? "Adding…" : "Add"}
-            </Button>
-            <Button type="button" variant="secondary" onClick={() => setAdding(false)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -101,35 +34,57 @@ export function OnboardingPage({ existing }: Props) {
   const [debounced, setDebounced] = useState("");
   const [uniId, setUniId] = useState(existing?.university.id ?? "");
   const [uniName, setUniName] = useState(existing?.university.name ?? "");
-  const [deptId, setDeptId] = useState(existing?.department?.id ?? "");
-  const [progId, setProgId] = useState(existing?.programme?.id ?? "");
+  // Programme and branch are chosen from the curated list or typed as "Other"; they are turned into the
+  // workspace's programme and department when saving.
+  const [level, setLevel] = useState("");
+  const [degree, setDegree] = useState(existing?.programme?.name ?? "");
+  const [degreeOther, setDegreeOther] = useState("");
+  const [branch, setBranch] = useState(existing?.department?.name ?? "");
+  const [branchOther, setBranchOther] = useState("");
   const [semester, setSemester] = useState(String(existing?.semester ?? 1));
   const [year, setYear] = useState(existing?.academic_year ?? suggestAcademicYear());
   const [banner, setBanner] = useState<string | null>(null);
+  const [customName, setCustomName] = useState("");
+  const [customState, setCustomState] = useState("");
+  const [addingUni, setAddingUni] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query.trim()), 250);
     return () => clearTimeout(t);
   }, [query]);
 
+  const [country, setCountry] = useState("");
+  const [state, setState] = useState("");
+  const countries = useQuery({ queryKey: ["countries"], queryFn: api.listCountries, staleTime: Infinity });
+  const states = useQuery({ queryKey: ["states", country], queryFn: () => api.listStates(country), enabled: !!country, staleTime: Infinity });
   const universities = useQuery({
-    queryKey: ["universities", debounced],
-    queryFn: ({ signal }) => api.searchUniversities(debounced, signal),
+    queryKey: ["universities", debounced, country, state],
+    queryFn: ({ signal }) => api.searchUniversities({ q: debounced, country, state }, signal),
     enabled: !uniId,
   });
-  const departments = useQuery({
-    queryKey: ["departments", uniId],
-    queryFn: () => api.listDepartments(uniId),
-    enabled: !!uniId,
-  });
-  const programmes = useQuery({
-    queryKey: ["programmes", deptId],
-    queryFn: () => api.listProgrammes(deptId),
-    enabled: !!deptId,
-  });
+  const uniList = universities.data?.items;
+  const taxonomy = useQuery({ queryKey: ["taxonomy"], queryFn: api.getTaxonomy, staleTime: Infinity });
+  const tax: Taxonomy | undefined = taxonomy.data;
+  const levelObj = tax?.levels.find((l) => l.key === level);
+  const known = (name: string) => !!tax?.levels.some((l) => l.programmes.some((p) => p.name === name));
+  const degreeIsOther = degree === OTHER || (!!degree && !!tax && !known(degree));
+  const degreeName = degree === OTHER ? degreeOther.trim() : degree;
+  const group = tax?.levels.flatMap((l) => l.programmes).find((p) => p.name === degreeName)?.group ?? "";
+  const branchList = (group && tax?.groups[group]) || [];
+  const branchIsOther = branch === OTHER || (!!branch && !branchList.includes(branch));
+  const branchName = branch === OTHER ? branchOther.trim() : branch;
 
   const save = useMutation({
-    mutationFn: api.saveWorkspace,
+    mutationFn: async () => {
+      let department_id: string | null = null;
+      let programme_id: string | null = null;
+      if (degreeName || branchName) {
+        const dept = await api.createDepartment(uniId, branchName || "General");
+        department_id = dept.id;
+        if (degreeName) programme_id = (await api.createProgramme(dept.id, degreeName)).id;
+      }
+      return api.saveWorkspace({ university_id: uniId, department_id, programme_id, semester: semesterNum, academic_year: year });
+    },
     onSuccess: async (profile) => {
       queryClient.setQueryData(["profile"], profile);
       navigate("/", { replace: true });
@@ -140,13 +95,12 @@ export function OnboardingPage({ existing }: Props) {
   const semesterNum = Number(semester);
   const yearOk = isValidAcademicYear(year);
   const semOk = Number.isInteger(semesterNum) && semesterNum >= 1 && semesterNum <= 24;
-  const canSave = !!uniId && yearOk && semOk && !save.isPending;
+  const otherOk = (degree !== OTHER || nameOk(degreeOther)) && (branch !== OTHER || nameOk(branchOther));
+  const canSave = !!uniId && yearOk && semOk && otherOk && !save.isPending;
 
   function chooseUniversity(id: string, name: string) {
     setUniId(id);
     setUniName(name);
-    setDeptId("");
-    setProgId("");
   }
 
   return (
@@ -163,13 +117,7 @@ export function OnboardingPage({ existing }: Props) {
         onSubmit={(e) => {
           e.preventDefault();
           setBanner(null);
-          save.mutate({
-            university_id: uniId,
-            department_id: deptId || null,
-            programme_id: progId || null,
-            semester: semesterNum,
-            academic_year: year,
-          });
+          save.mutate();
         }}
       >
         {banner && <ErrorBanner>{banner}</ErrorBanner>}
@@ -187,63 +135,113 @@ export function OnboardingPage({ existing }: Props) {
             </p>
           ) : (
             <div className="mt-1 space-y-2">
-              <Field label="Search for your university" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. Graphic Era" />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Pick id="pick-country" label="Country" value={country} onChange={(v) => { setCountry(v); setState(""); }}>
+                  <option value="">Any country</option>
+                  {countries.data?.map((c) => (
+                    <option key={c.name} value={c.name}>
+                      {c.name} ({c.count})
+                    </option>
+                  ))}
+                </Pick>
+                {country && (states.data?.length ?? 0) > 0 && (
+                  <Pick id="pick-state" label="State / region" value={state} onChange={setState}>
+                    <option value="">All states</option>
+                    {states.data?.map((st) => (
+                      <option key={st.name} value={st.name}>
+                        {st.name} ({st.count})
+                      </option>
+                    ))}
+                  </Pick>
+                )}
+              </div>
+              <Field label={country ? "Filter by name" : "Search for your university"} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. Graphic Era" />
               {universities.isError && <ErrorBanner>Could not load universities.</ErrorBanner>}
               <ul aria-label="Matching universities" className="divide-y divide-line rounded-lg border border-line">
-                {universities.data?.map((u) => (
+                {uniList?.map((u) => (
                   <li key={u.id}>
                     <button type="button" onClick={() => chooseUniversity(u.id, u.name)} className="w-full px-3 py-2 text-left text-sm hover:bg-canvas">
                       {u.name}
+                      {u.state && !state && <span className="ml-2 text-xs text-ink-muted">{u.state}</span>}
+                      {state && !u.state && <span className="ml-2 text-xs text-ink-muted">state not recorded</span>}
                       {u.source === "student" && <span className="ml-2 text-xs text-ink-muted">added by a student</span>}
                     </button>
                   </li>
                 ))}
-                {universities.data?.length === 0 && <li className="px-3 py-2 text-sm text-ink-muted">No match yet.</li>}
+                {uniList?.length === 0 && <li className="px-3 py-2 text-sm text-ink-muted">No match yet.</li>}
               </ul>
-              {debounced.length >= 2 && !universities.data?.some((u) => u.name.toLowerCase() === debounced.toLowerCase()) && (
+              {universities.data?.truncated && <p className="text-xs text-ink-muted">Showing the first 300. Type part of the name to narrow the list.</p>}
+              <div className="rounded-lg border border-dashed border-line p-3">
+                <p className="text-sm font-medium">My university is not in this list</p>
+                <p className="mt-0.5 text-xs text-ink-muted">Private and deemed universities included. Just type its full name and save it; no search needed.</p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <Field label="Your university's name" value={customName} onChange={(e) => setCustomName(e.target.value)} placeholder="e.g. Graphic Era Deemed to be University" />
+                  <Field label="State (optional)" value={customState} onChange={(e) => setCustomState(e.target.value)} placeholder={state || "e.g. Uttarakhand"} />
+                </div>
                 <Button
                   type="button"
                   variant="secondary"
+                  className="mt-2"
+                  disabled={customName.trim().length < 2 || addingUni}
                   onClick={async () => {
+                    setAddingUni(true);
+                    setBanner(null);
                     try {
-                      const u = await api.createUniversity(debounced);
+                      const u = await api.createUniversity(customName.trim(), country || undefined, customState.trim() || state || undefined);
                       chooseUniversity(u.id, u.name);
                     } catch (e) {
-                      setBanner(e instanceof ApiRequestError ? e.message : "Could not add your university.");
+                      setBanner(e instanceof ApiRequestError ? e.message : "Could not save your university.");
+                    } finally {
+                      setAddingUni(false);
                     }
                   }}
                 >
-                  Add “{debounced}” as my university
+                  Save my university
                 </Button>
-              )}
+              </div>
             </div>
           )}
         </section>
 
-        <PickerWithAdd
-          label="Department"
-          options={departments.data ?? []}
-          value={deptId}
-          onChange={(id) => {
-            setDeptId(id);
-            setProgId("");
-          }}
-          onAdd={(name) => api.createDepartment(uniId, name).then(async (d) => (await departments.refetch(), d))}
-          disabled={!uniId}
-          loading={departments.isLoading}
-          addLabel="My department isn't listed"
-        />
-
-        <PickerWithAdd
-          label="Programme"
-          options={programmes.data ?? []}
-          value={progId}
-          onChange={setProgId}
-          onAdd={(name) => api.createProgramme(deptId, name).then(async (p) => (await programmes.refetch(), p))}
-          disabled={!deptId}
-          loading={programmes.isLoading}
-          addLabel="My programme isn't listed"
-        />
+        <section aria-labelledby="prog-h" className="space-y-3">
+          <h2 id="prog-h" className="text-sm font-medium">
+            Your course
+          </h2>
+          <Pick id="pick-level" label="Level" value={level} onChange={(v) => { setLevel(v); setDegree(""); setBranch(""); }}>
+            <option value="">Not selected</option>
+            {tax?.levels.map((l) => (
+              <option key={l.key} value={l.key}>
+                {l.label}
+              </option>
+            ))}
+          </Pick>
+          <Pick id="pick-programme" label="Programme" value={degreeIsOther ? OTHER : degree} onChange={(v) => { setDegree(v); setBranch(""); }}>
+            <option value="">Not selected</option>
+            {(levelObj?.programmes ?? []).map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.name}
+              </option>
+            ))}
+            {degree && !degreeIsOther && !levelObj?.programmes.some((p) => p.name === degree) && <option value={degree}>{degree}</option>}
+            <option value={OTHER}>Other (type your own)</option>
+          </Pick>
+          {degreeIsOther && (
+            <Field label="Your programme" value={degree === OTHER ? degreeOther : degree} onChange={(e) => { setDegree(OTHER); setDegreeOther(e.target.value); }} placeholder="e.g. B.Sc Aviation" />
+          )}
+          <Pick id="pick-branch" label="Branch / field of study" value={branchIsOther ? OTHER : branch} onChange={setBranch}>
+            <option value="">Not selected</option>
+            {branchList.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+            <option value={OTHER}>Other (type your own)</option>
+          </Pick>
+          {branchIsOther && (
+            <Field label="Your branch" value={branch === OTHER ? branchOther : branch} onChange={(e) => { setBranch(OTHER); setBranchOther(e.target.value); }} placeholder="e.g. Quantum Computing" />
+          )}
+          {tax && <p className="text-xs text-ink-muted">{tax.statement}</p>}
+        </section>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <Field

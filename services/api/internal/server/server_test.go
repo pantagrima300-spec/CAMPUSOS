@@ -108,3 +108,14 @@ func TestAuthEndpointsAreRateLimitedMoreTightly(t *testing.T) {
 		t.Fatalf("expected 429 after burst, got %d", last)
 	}
 }
+
+func TestHSTSOnlyInProduction(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {})
+	for env, want := range map[string]bool{"production": true, "development": false, "test": false} {
+		rec := httptest.NewRecorder()
+		hstsIf(env == "production")(next).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		if got := rec.Header().Get("Strict-Transport-Security") != ""; got != want {
+			t.Errorf("%s: HSTS present = %v, want %v", env, got, want)
+		}
+	}
+}

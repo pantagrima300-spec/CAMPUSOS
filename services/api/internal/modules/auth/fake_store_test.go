@@ -114,6 +114,18 @@ func (f *fakeStore) Audit(_ context.Context, userID, action string) {
 	f.audits = append(f.audits, userID+":"+action)
 }
 
+func (f *fakeStore) RecentLoginFailures(_ context.Context, userID string, _ time.Time) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := 0
+	for _, a := range f.audits {
+		if a == userID+":login_failed" {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func (f *fakeStore) hasAudit(s string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

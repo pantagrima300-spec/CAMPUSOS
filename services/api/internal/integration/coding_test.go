@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AgrimaPant/campusos/services/api/internal/audit"
 	"github.com/AgrimaPant/campusos/services/api/internal/config"
 	"github.com/AgrimaPant/campusos/services/api/internal/database"
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/auth"
@@ -86,7 +87,7 @@ func TestCodingEndToEnd(t *testing.T) {
 	mk := func(opt coding.Options) *httptest.Server {
 		return httptest.NewServer(server.NewRouter(cfg, log, server.Modules{
 			Health: health.New(pool, "it"), Auth: auth.NewHandler(svc, false), Catalog: catalog.NewHandler(catalog.NewPGStore(pool)),
-			Profile: profile.NewHandler(profile.NewPGStore(pool)), Coding: coding.NewHandler(store, opt),
+			Profile: profile.NewHandler(profile.NewPGStore(pool)), Coding: coding.NewHandler(store, opt).WithAudit(audit.PG(pool)),
 		}))
 	}
 	ts := mk(coding.Options{Runner: rn, Notify: worker.Notify, MaxQueued: 2, DailyLimit: 1000})
@@ -234,6 +235,12 @@ func TestCodingEndToEnd(t *testing.T) {
 
 	// --- free run ---
 	run := call(202, "POST", P("/runs"), tokA, map[string]any{"language": "javascript", "source": "x", "stdin": "hello"})
+	var ran, submitted int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE action = 'code.run:javascript'), count(*) FILTER (WHERE action = 'code.submit:python')
+		FROM audit_log WHERE user_id = (SELECT id FROM users WHERE email = $1)`, emailA).Scan(&ran, &submitted)
+	if ran != 1 || submitted < 1 {
+		t.Fatalf("code executions should be audited by kind and language only: run=%d submit=%d", ran, submitted)
+	}
 	if run["kind"] != "run" || run["problem_id"] != nil {
 		t.Fatalf("run: %v", run)
 	}

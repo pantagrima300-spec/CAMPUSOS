@@ -59,10 +59,12 @@ type Modules struct {
 func NewRouter(cfg config.Config, log *slog.Logger, m Modules) http.Handler {
 	r := chi.NewRouter()
 	r.Use(
+		middleware.ClientIP(cfg.TrustedProxies), // first, so the logger and both rate limiters see the real client
 		middleware.WithRequestID,
 		middleware.Recoverer(log),
 		middleware.Logger(log),
 		middleware.SecurityHeaders,
+		hstsIf(cfg.Env == "production"),
 		middleware.CORS(cfg.CORSOrigins),
 		middleware.RateLimit(cfg.RateLimitRPS, cfg.RateLimitBurst),
 	)
@@ -139,5 +141,16 @@ func NewRouter(cfg config.Config, log *slog.Logger, m Modules) http.Handler {
 	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) {
 		httpx.WriteError(w, &httpx.Error{Status: 405, Code: "method_not_allowed", Message: "method not allowed"})
 	})
+	if m.Assistant != nil {
+		// Confirmed assistant actions run through this same router, as the student, so every check applies.
+		m.Assistant.SetDispatcher(r)
+	}
 	return r
+}
+
+func hstsIf(on bool) func(http.Handler) http.Handler {
+	if !on {
+		return func(next http.Handler) http.Handler { return next }
+	}
+	return middleware.HSTS
 }

@@ -26,8 +26,18 @@ type University struct {
 	Name     string `json:"name"`
 	Slug     string `json:"slug"`
 	Country  string `json:"country,omitempty"`
-	Source   string `json:"source"`   // seed | student
+	State    string `json:"state,omitempty"`
+	Source   string `json:"source"`   // seed | student | wikidata
 	Verified bool   `json:"verified"` // name reviewed; NOT an institutional partnership
+}
+
+// UniFilter narrows a university search. Empty fields do not filter.
+type UniFilter struct{ Q, Country, State string }
+
+// Place is a country or state with the number of universities listed in it.
+type Place struct {
+	Name  string `json:"name"`
+	Count int    `json:"count"`
 }
 
 type Department struct {
@@ -49,8 +59,10 @@ var ErrNotFound = errors.New("not found")
 // Store is the persistence port. Create* return created=false with the existing
 // row when an equivalent entry already exists.
 type Store interface {
-	SearchUniversities(ctx context.Context, q string, limit int) ([]University, error)
-	CreateUniversity(ctx context.Context, userID, name, slug, country string) (u University, created bool, err error)
+	SearchUniversities(ctx context.Context, f UniFilter, limit int) ([]University, error)
+	Countries(ctx context.Context) ([]Place, error)
+	States(ctx context.Context, country string) ([]Place, error)
+	CreateUniversity(ctx context.Context, userID, name, slug, country, state string) (u University, created bool, err error)
 	ListDepartments(ctx context.Context, universityID string) ([]Department, error)
 	CreateDepartment(ctx context.Context, userID, universityID, name string) (d Department, created bool, err error)
 	ListProgrammes(ctx context.Context, departmentID string) ([]Programme, error)
@@ -65,6 +77,9 @@ func NewHandler(s Store) *Handler { return &Handler{store: s} }
 // Routes returns the catalog routes; mount them behind authentication.
 func (h *Handler) Routes() http.Handler {
 	r := chi.NewRouter()
+	r.Get("/taxonomy", h.taxonomy)
+	r.Get("/countries", h.countries)
+	r.Get("/states", h.states)
 	r.Get("/universities", h.searchUniversities)
 	r.Post("/universities", h.createUniversity)
 	r.Get("/universities/{id}/departments", h.listDepartments)
@@ -101,12 +116,41 @@ func cleanName(s string) (string, bool) {
 }
 
 func (h *Handler) searchUniversities(w http.ResponseWriter, r *http.Request) {
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if utf8.RuneCountInString(q) > 100 {
+	qs := r.URL.Query()
+	f := UniFilter{Q: strings.TrimSpace(qs.Get("q")), Country: strings.TrimSpace(qs.Get("country")), State: strings.TrimSpace(qs.Get("state"))}
+	if utf8.RuneCountInString(f.Q) > 100 || utf8.RuneCountInString(f.Country) > 80 || utf8.RuneCountInString(f.State) > 120 {
 		httpx.WriteError(w, httpx.BadRequest("search text is too long"))
 		return
 	}
-	list, err := h.store.SearchUniversities(r.Context(), q, 20)
+	// Browsing a country or state returns a longer page than a free-text search.
+	limit := 20
+	if f.Country != "" || f.State != "" {
+		limit = 300
+	}
+	list, err := h.store.SearchUniversities(r.Context(), f, limit)
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": nonNil(list), "truncated": len(list) == limit})
+}
+
+func (h *Handler) countries(w http.ResponseWriter, r *http.Request) {
+	list, err := h.store.Countries(r.Context())
+	if err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": nonNil(list)})
+}
+
+func (h *Handler) states(w http.ResponseWriter, r *http.Request) {
+	country := strings.TrimSpace(r.URL.Query().Get("country"))
+	if country == "" || utf8.RuneCountInString(country) > 80 {
+		httpx.WriteError(w, httpx.Validation(map[string]string{"country": "choose a country"}))
+		return
+	}
+	list, err := h.store.States(r.Context(), country)
 	if err != nil {
 		httpx.WriteError(w, err)
 		return
@@ -117,6 +161,7 @@ func (h *Handler) searchUniversities(w http.ResponseWriter, r *http.Request) {
 type nameBody struct {
 	Name          string `json:"name"`
 	Country       string `json:"country"`
+	State         string `json:"state"`
 	DurationTerms *int   `json:"duration_terms"`
 }
 
@@ -142,6 +187,7 @@ func (h *Handler) createUniversity(w http.ResponseWriter, r *http.Request) {
 	name, ok := cleanName(in.Name)
 	slug := Slugify(name)
 	country := strings.TrimSpace(in.Country)
+	state := strings.TrimSpace(in.State)
 	switch {
 	case !ok || slug == "":
 		httpx.WriteError(w, httpx.Validation(map[string]string{"name": "enter 2 to 120 characters (letters or digits required)"}))
@@ -149,12 +195,15 @@ func (h *Handler) createUniversity(w http.ResponseWriter, r *http.Request) {
 	case utf8.RuneCountInString(country) > 60:
 		httpx.WriteError(w, httpx.Validation(map[string]string{"country": "too long"}))
 		return
+	case utf8.RuneCountInString(state) > 120:
+		httpx.WriteError(w, httpx.Validation(map[string]string{"state": "too long"}))
+		return
 	}
 	if err := h.checkQuota(r.Context(), uid); err != nil {
 		httpx.WriteError(w, err)
 		return
 	}
-	u, created, err := h.store.CreateUniversity(r.Context(), uid, name, slug, country)
+	u, created, err := h.store.CreateUniversity(r.Context(), uid, name, slug, country, state)
 	writeCreated(w, u, created, err)
 }
 
@@ -189,9 +238,11 @@ func (h *Handler) createDepartment(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, httpx.Validation(map[string]string{"name": "enter 2 to 120 characters"}))
 		return
 	}
-	if err := h.checkQuota(r.Context(), uid); err != nil {
-		httpx.WriteError(w, err)
-		return
+	if !isCurated(name) {
+		if err := h.checkQuota(r.Context(), uid); err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
 	}
 	d, created, err := h.store.CreateDepartment(r.Context(), uid, id, name)
 	writeCreated(w, d, created, err)
@@ -235,9 +286,11 @@ func (h *Handler) createProgramme(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, httpx.Validation(fields))
 		return
 	}
-	if err := h.checkQuota(r.Context(), uid); err != nil {
-		httpx.WriteError(w, err)
-		return
+	if !isCurated(name) {
+		if err := h.checkQuota(r.Context(), uid); err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
 	}
 	p, created, err := h.store.CreateProgramme(r.Context(), uid, id, name, in.DurationTerms)
 	writeCreated(w, p, created, err)

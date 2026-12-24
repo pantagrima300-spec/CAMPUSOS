@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"golang.org/x/time/rate"
 
+	"github.com/AgrimaPant/campusos/services/api/internal/audit"
 	"github.com/AgrimaPant/campusos/services/api/internal/httpx"
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/auth"
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/catalog"
@@ -34,8 +36,10 @@ const (
 // Options configures the handler. Generator and Embedder may be nil: the feature then degrades
 // honestly (see Status) instead of returning invented output.
 type Options struct {
-	Generator  Generator
-	Embedder   Embedder
+	Generator Generator
+	Embedder  Embedder
+	// OCR reads scanned PDFs through an external vision model. Nil means scanned PDFs cannot be read.
+	OCR        OCR
 	DailyLimit int // questions per student per rolling 24 hours
 	Now        func() time.Time
 	// Rate-limit bursts (zero = production defaults). Tests raise them; limits stay on.
@@ -48,16 +52,23 @@ type Handler struct {
 	store  Store
 	gen    Generator
 	emb    Embedder
+	ocr    OCR
 	daily  int
 	minSim float64
 	now    func() time.Time
 	log    *slog.Logger
+	audit  audit.Func
+
+	dispatch http.Handler // the full API router, set by the server so confirmed actions can run (nil: actions off)
 
 	upLim, askLim, searchLim *limiters
+
+	ocrMu     sync.Mutex
+	ocrActive map[string]bool // students with an OCR run in progress (one at a time, so the daily quota cannot be raced)
 }
 
 func NewHandler(s Store, log *slog.Logger, o Options) *Handler {
-	h := &Handler{store: s, gen: o.Generator, emb: o.Embedder, daily: o.DailyLimit, minSim: o.MinSimilarity, now: o.Now, log: log,
+	h := &Handler{audit: audit.Noop, store: s, gen: o.Generator, emb: o.Embedder, ocr: o.OCR, daily: o.DailyLimit, minSim: o.MinSimilarity, now: o.Now, log: log,
 		upLim: newLimiters(0.1, orDefault(o.UploadBurst, 6)), askLim: newLimiters(0.5, orDefault(o.AskBurst, 5)), searchLim: newLimiters(2, 10)}
 	if h.now == nil {
 		h.now = time.Now
@@ -74,6 +85,9 @@ func orDefault(v, d int) int {
 	}
 	return d
 }
+
+// WithAudit records document and consent events (ids only, never content).
+func (h *Handler) WithAudit(f audit.Func) *Handler { h.audit = f; return h }
 
 func (h *Handler) Routes() http.Handler {
 	r := chi.NewRouter()
@@ -96,6 +110,9 @@ func (h *Handler) Routes() http.Handler {
 	r.Patch("/conversations/{id}", h.user(h.renameConversation))
 	r.Delete("/conversations/{id}", h.user(h.deleteConversation))
 	r.Post("/conversations/{id}/messages", h.user(h.ask))
+	r.Post("/conversations/{id}/messages/stream", h.user(h.askStream))
+	r.Post("/actions/{id}/confirm", h.user(h.confirmAction))
+	r.Post("/actions/{id}/cancel", h.user(h.cancelAction))
 	return r
 }
 
@@ -198,6 +215,9 @@ type statusDTO struct {
 	DailyRemaining int    `json:"daily_remaining"`
 	MaxUploadBytes int    `json:"max_upload_bytes"`
 	MaxDocuments   int    `json:"max_documents"`
+	OCR            bool   `json:"ocr"` // scanned PDFs can be read, by an external vision model, after confirmation
+	OCRMaxPages    int    `json:"ocr_max_pages"`
+	OCRPagesLeft   int    `json:"ocr_pages_left"` // of today's quota
 }
 
 func (h *Handler) status(w http.ResponseWriter, r *http.Request, uid string) {
@@ -212,7 +232,15 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request, uid string) {
 		return
 	}
 	s := statusDTO{Generation: h.gen != nil, Embeddings: h.emb != nil, Consent: consent, DailyLimit: h.daily,
-		DailyRemaining: max(0, h.daily-used), MaxUploadBytes: MaxUploadBytes, MaxDocuments: MaxDocuments}
+		DailyRemaining: max(0, h.daily-used), MaxUploadBytes: MaxUploadBytes, MaxDocuments: MaxDocuments, OCR: h.ocr != nil, OCRMaxPages: MaxOCRPages}
+	if h.ocr != nil {
+		ocrUsed, err := h.store.OCRPagesSince(r.Context(), uid, h.now().Add(-24*time.Hour))
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		s.OCRPagesLeft = max(0, OCRDailyPages-ocrUsed)
+	}
 	if h.gen != nil {
 		s.Model = h.gen.Name()
 	}
@@ -227,6 +255,7 @@ func (h *Handler) grantConsent(w http.ResponseWriter, r *http.Request, uid strin
 		h.fail(w, r, err)
 		return
 	}
+	h.audit(r.Context(), uid, "ai.consent_granted")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -235,6 +264,7 @@ func (h *Handler) revokeConsent(w http.ResponseWriter, r *http.Request, uid stri
 		h.fail(w, r, err)
 		return
 	}
+	h.audit(r.Context(), uid, "ai.consent_revoked")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -368,8 +398,28 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, uid string) {
 	}
 
 	pages, err := Extract(kind, data)
-	if err != nil {
+	scanned := errors.Is(err, ErrNoText) && kind.Mime == "application/pdf" && len(pages) > 0
+	if errors.Is(err, ErrPDFBusy) {
+		httpx.WriteError(w, &httpx.Error{Status: 503, Code: "busy", Message: err.Error()})
+		return
+	}
+	if err != nil && !scanned {
 		httpx.WriteError(w, httpx.Validation(map[string]string{"file": err.Error()}))
+		return
+	}
+	if scanned {
+		// A PDF with no text layer is a scan. Keep it (with its original) so it can be read with OCR later, but
+		// nothing is searchable or analysable until then.
+		doc, err := h.store.CreateDocument(r.Context(), uid, NewDocument{
+			Title: title, Filename: filename, Mime: kind.Mime, SubjectID: subjectID, SizeBytes: len(data),
+			PageCount: len(pages), Original: data, NeedsOCR: true,
+		})
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		h.audit(r.Context(), uid, "doc.uploaded:"+doc.ID)
+		httpx.WriteJSON(w, http.StatusCreated, docResponse{Document: doc, Warning: "This PDF has no text layer, so it looks like a scan. It is saved but not searchable yet. Use \"Read with OCR\" to extract its text; that sends the file to an external AI service and asks for your confirmation first."})
 		return
 	}
 	chunks, err := ChunkPages(pages)
@@ -380,12 +430,13 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, uid string) {
 	nc, model, warning := h.embedChunks(r.Context(), chunks)
 	doc, err := h.store.CreateDocument(r.Context(), uid, NewDocument{
 		Title: title, Filename: filename, Mime: kind.Mime, SubjectID: subjectID, SizeBytes: len(data),
-		PageCount: pageCount(kind, pages), Text: joinPages(pages), EmbeddingModel: model, Chunks: nc,
+		PageCount: pageCount(kind, pages), Text: joinPages(pages), EmbeddingModel: model, Chunks: nc, Original: data,
 	})
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.audit(r.Context(), uid, "doc.uploaded:"+doc.ID)
 	httpx.WriteJSON(w, http.StatusCreated, docResponse{Document: doc, Warning: warning})
 }
 
@@ -496,7 +547,16 @@ func (h *Handler) deleteDocument(w http.ResponseWriter, r *http.Request, uid str
 		h.fail(w, r, err)
 		return
 	}
+	h.audit(r.Context(), uid, "doc.deleted:"+id)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type reprocessIn struct {
+	// Method: "stored_text" (default) re-chunks the text already stored; "original" extracts again from the kept
+	// file; "ocr" reads a scanned PDF with the external vision model.
+	Method string `json:"method"`
+	// ConfirmExternal must be true for "ocr": the file leaves this server for a third party.
+	ConfirmExternal bool `json:"confirm_external"`
 }
 
 func (h *Handler) reprocess(w http.ResponseWriter, r *http.Request, uid string) {
@@ -508,34 +568,202 @@ func (h *Handler) reprocess(w http.ResponseWriter, r *http.Request, uid string) 
 		httpx.WriteError(w, tooMany())
 		return
 	}
-	if h.emb != nil {
+	var in reprocessIn
+	if r.ContentLength != 0 { // older clients send no body
+		if err := httpx.DecodeJSON(w, r, &in); err != nil {
+			httpx.WriteError(w, err)
+			return
+		}
+	}
+	if in.Method == "" {
+		in.Method = "stored_text"
+	}
+	if in.Method != "stored_text" && in.Method != "original" && in.Method != "ocr" {
+		httpx.WriteError(w, httpx.Validation(map[string]string{"method": "must be stored_text, original or ocr"}))
+		return
+	}
+	if h.emb != nil || in.Method == "ocr" {
 		if err := h.needConsent(r.Context(), uid); err != nil {
 			h.fail(w, r, err)
 			return
 		}
 	}
-	text, mime, err := h.store.DocumentText(r.Context(), uid, id)
+	doc, err := h.store.GetDocument(r.Context(), uid, id)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	pages := splitPages(text, mime)
+
+	var (
+		text   string
+		pages  []Page
+		source = doc.TextSource
+		ocrN   int
+		ocrMod string
+	)
+	switch in.Method {
+	case "stored_text":
+		if doc.NeedsOCR {
+			httpx.WriteError(w, httpx.Validation(map[string]string{"method": "this scan has no text yet; use the ocr method"}))
+			return
+		}
+		t, mime, err := h.store.DocumentText(r.Context(), uid, id)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		text, pages = t, splitPages(t, mime)
+		ch, err := ChunkPages(pages)
+		if err != nil {
+			httpx.WriteError(w, httpx.Validation(map[string]string{"file": err.Error()}))
+			return
+		}
+		nc, model, warning := h.embedChunks(r.Context(), ch)
+		pc := 0
+		if mime == "application/pdf" {
+			pc = len(pages)
+		}
+		d, err := h.store.ReplaceChunks(r.Context(), uid, id, model, nc, pc)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, docResponse{Document: d, Warning: warning})
+		return
+	case "original":
+		data, mime, err := h.store.Original(r.Context(), uid, id)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		ps, err := Extract(Kind{mime}, data)
+		if err != nil {
+			msg := err.Error()
+			if errors.Is(err, ErrNoText) {
+				msg = "the file still has no text layer; use the ocr method"
+			}
+			httpx.WriteError(w, httpx.Validation(map[string]string{"method": msg}))
+			return
+		}
+		pages, text, source = ps, joinPages(ps), "extracted"
+	case "ocr":
+		if h.ocr == nil {
+			httpx.WriteError(w, &httpx.Error{Status: 503, Code: "ocr_unavailable", Message: "no OCR provider is configured on this server, so nothing was sent anywhere"})
+			return
+		}
+		if !in.ConfirmExternal {
+			httpx.WriteError(w, httpx.Validation(map[string]string{"confirm_external": "confirm that this file will be sent to an external AI service to read it"}))
+			return
+		}
+		data, mime, err := h.store.Original(r.Context(), uid, id)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		if mime != "application/pdf" {
+			httpx.WriteError(w, httpx.Validation(map[string]string{"method": "OCR is only for PDF files"}))
+			return
+		}
+		n, err := PDFPageCount(data)
+		if err != nil {
+			httpx.WriteError(w, httpx.Validation(map[string]string{"file": err.Error()}))
+			return
+		}
+		if n < 1 || n > MaxOCRPages {
+			httpx.WriteError(w, httpx.Validation(map[string]string{"method": fmt.Sprintf("OCR reads up to %d pages at a time; this file has %d. Split it and upload the parts.", MaxOCRPages, n)}))
+			return
+		}
+		used, err := h.store.OCRPagesSince(r.Context(), uid, h.now().Add(-24*time.Hour))
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		if used+n > OCRDailyPages {
+			httpx.WriteError(w, &httpx.Error{Status: 429, Code: "ocr_daily_limit", Message: fmt.Sprintf("this would pass today's limit of %d OCR pages (%d used); try again tomorrow", OCRDailyPages, used)})
+			return
+		}
+		if !h.ocrStart(uid) {
+			httpx.WriteError(w, &httpx.Error{Status: 429, Code: "ocr_in_progress", Message: "an OCR run is already in progress for your account; wait for it to finish"})
+			return
+		}
+		defer h.ocrDone(uid)
+		// The server's write timeout (60 s) is shorter than an OCR run; extend it for this response only.
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(6 * time.Minute))
+		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+		defer cancel()
+		texts, model, err := h.ocr.Transcribe(ctx, data, n)
+		if err != nil {
+			h.ocrFail(w, r, err)
+			return
+		}
+		ps := make([]Page, len(texts))
+		total := 0
+		for i, t := range texts {
+			ps[i] = Page{Number: i + 1, Text: normalise(t)}
+			total += len(ps[i].Text)
+		}
+		if total == 0 {
+			httpx.WriteError(w, &httpx.Error{Status: 422, Code: "ocr_no_text", Message: "the OCR service found no readable text in this file"})
+			return
+		}
+		if total > MaxTextBytes {
+			httpx.WriteError(w, httpx.Validation(map[string]string{"file": ErrTextTooBig.Error()}))
+			return
+		}
+		pages, text, source, ocrN, ocrMod = ps, joinPages(ps), "ocr_vision", n, model
+		h.audit(r.Context(), uid, "doc.ocr:"+id)
+	}
 	chunks, err := ChunkPages(pages)
 	if err != nil {
 		httpx.WriteError(w, httpx.Validation(map[string]string{"file": err.Error()}))
 		return
 	}
 	nc, model, warning := h.embedChunks(r.Context(), chunks)
-	pc := 0
-	if mime == "application/pdf" {
-		pc = len(pages)
-	}
-	d, err := h.store.ReplaceChunks(r.Context(), uid, id, model, nc, pc)
+	d, err := h.store.ReplaceText(r.Context(), uid, id, TextReplace{
+		Text: text, Source: source, EmbeddingModel: model, Chunks: nc, PageCount: len(pages), OCRPages: ocrN, OCRModel: ocrMod,
+	})
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	if source == "ocr_vision" {
+		warning = strings.TrimSpace("This text was transcribed by an AI vision model from your scan. It is not checked: compare it with the original before relying on it. " + warning)
+	}
 	httpx.WriteJSON(w, http.StatusOK, docResponse{Document: d, Warning: warning})
+}
+
+func (h *Handler) ocrStart(uid string) bool {
+	h.ocrMu.Lock()
+	defer h.ocrMu.Unlock()
+	if h.ocrActive == nil {
+		h.ocrActive = map[string]bool{}
+	}
+	if h.ocrActive[uid] {
+		return false
+	}
+	h.ocrActive[uid] = true
+	return true
+}
+
+func (h *Handler) ocrDone(uid string) {
+	h.ocrMu.Lock()
+	delete(h.ocrActive, uid)
+	h.ocrMu.Unlock()
+}
+
+func (h *Handler) ocrFail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, ErrOCRBadReply):
+		h.log.Warn("ocr reply rejected", "err", err.Error())
+		httpx.WriteError(w, &httpx.Error{Status: 502, Code: "ocr_bad_reply", Message: "the OCR service did not return the pages in the expected form, so nothing was saved; try again or use fewer pages"})
+	case errors.Is(err, ErrProviderBusy):
+		httpx.WriteError(w, &httpx.Error{Status: 503, Code: "ai_busy", Message: "the AI provider is busy; try again in a minute"})
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		httpx.WriteError(w, &httpx.Error{Status: 504, Code: "ocr_timeout", Message: "reading the file took too long; try fewer pages"})
+	default:
+		h.log.Warn("ocr failed", "err", err.Error())
+		httpx.WriteError(w, &httpx.Error{Status: 502, Code: "ocr_failed", Message: "the OCR service could not read this file; try again"})
+	}
 }
 
 func (h *Handler) documentChunks(w http.ResponseWriter, r *http.Request, uid string) {

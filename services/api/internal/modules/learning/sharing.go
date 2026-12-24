@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -217,6 +218,7 @@ func (h *Handler) sharingPut(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, httpx.NotFound("room not found"))
 		return
 	}
+	h.audit(r.Context(), uid, "learning.sharing:"+room+":"+strings.Join(set, ","))
 	w.WriteHeader(http.StatusNoContent)
 }
 
