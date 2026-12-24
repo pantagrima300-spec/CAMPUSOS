@@ -1,0 +1,9 @@
+# Sourced by the nginx entrypoint before it fills in the config template (the .envsh extension makes it source, not run).
+# DNS_RESOLVER=auto (the default) uses the container's own resolver, so the same image works with Docker Compose
+# (127.0.0.11) and on Render. Set DNS_RESOLVER explicitly to override, e.g. on Railway.
+if [ "${DNS_RESOLVER:-auto}" = "auto" ]; then
+  ns=$(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf)
+  case "$ns" in *:*) ns="[$ns]" ;; esac
+  export DNS_RESOLVER="${ns:-127.0.0.11} valid=10s ipv6=off"
+  echo "15-resolver.envsh: using resolver $DNS_RESOLVER"
+fi

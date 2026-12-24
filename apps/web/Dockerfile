@@ -15,8 +15,9 @@ FROM nginxinc/nginx-unprivileged:stable-alpine
 # nginx fills ${PORT}, ${DNS_RESOLVER} and ${API_UPSTREAM} into this template at start (envsubst only replaces
 # variables that exist in the environment, so nginx's own $host, $remote_addr etc. are left alone).
 ENV PORT=8080 \
-    DNS_RESOLVER="127.0.0.11 valid=10s ipv6=off" \
+    DNS_RESOLVER="auto" \
     API_UPSTREAM="http://api:8080"
+COPY apps/web/docker-entrypoint.d/15-resolver.envsh /docker-entrypoint.d/15-resolver.envsh
 COPY infra/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /src/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080
