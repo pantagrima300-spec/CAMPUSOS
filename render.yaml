@@ -38,10 +38,10 @@ services:
           property: connectionString
       - key: JWT_SECRET
         generateValue: true
-      # The room WebSocket accepts only this origin. If Render gave the web service a different host name,
+      # The room WebSocket accepts only this origin. Set to the web service's actual host name (Render added a suffix);
       # update this variable to https://<that host>.
       - key: CORS_ALLOWED_ORIGINS
-        value: https://campusos-web.onrender.com
+        value: https://campusos-web-wj2u.onrender.com
       # nginx (the web service) reaches the API from a private address; this lets the API read the real client
       # address from X-Forwarded-For. Not verified for Render's network: see docs/deployment.md.
       - key: TRUSTED_PROXY_CIDRS
@@ -56,9 +56,12 @@ services:
     dockerContext: .
     healthCheckPath: /
     envVars:
-      - key: API_HOSTPORT # the API's private address, filled in by Render
-        fromService:
-          type: web
-          name: campusos-api
-          property: hostport
+      # Free plan: a free web service cannot receive private-network traffic (Render docs), so nginx reaches the API
+      # by its public https address and sends the API's own Host header. The host name carries the suffix Render added
+      # (check it in the dashboard; it is not the name in this file). With a paid `type: pserv` API, remove these two and
+      # use API_HOSTPORT with fromService instead (see apps/web/docker-entrypoint.d/15-resolver.envsh).
+      - key: API_UPSTREAM
+        value: https://campusos-api-jlqp.onrender.com
+      - key: API_HOST_HEADER
+        value: campusos-api-jlqp.onrender.com
       # DNS_RESOLVER is left at its default (auto: the container's own resolver).
