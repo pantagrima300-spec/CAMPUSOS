@@ -54,7 +54,7 @@ func TestParseHierarchyIndentationAndSkips(t *testing.T) {
 	if got != want {
 		t.Fatalf("got %s", got)
 	}
-	if skipped != 2 { // the duplicate "graphs" and the 201-character line
+	if skipped != 2 {
 		t.Fatalf("skipped = %d", skipped)
 	}
 	if ns[1].Method != "syllabus_import:indented" {
@@ -66,17 +66,17 @@ func TestParseHierarchyEdgeCases(t *testing.T) {
 	if ns, _, err := ParseHierarchy("   \n\n"); err != nil || len(ns) != 0 {
 		t.Fatalf("blank input: %v %v", ns, err)
 	}
-	// A subtopic cue before any topic exists becomes a topic rather than an orphan.
+
 	ns, _, _ := ParseHierarchy("1.1 Orphan")
 	if len(ns) != 1 || ns[0].Kind != KindTopic || ns[0].Parent != -1 {
 		t.Fatalf("orphan: %v", outline(ns))
 	}
-	// A repeated unit heading keeps adding under the first one.
+
 	ns, _, _ = ParseHierarchy("Unit 1\nA\nUnit 1\nB")
 	if len(ns) != 3 || ns[2].Parent != 0 {
 		t.Fatalf("repeat heading: %v", outline(ns))
 	}
-	// Limit.
+
 	var b strings.Builder
 	for i := 0; i < MaxImportNodes+1; i++ {
 		fmt.Fprintf(&b, "Topic %d\n", i)
@@ -84,7 +84,7 @@ func TestParseHierarchyEdgeCases(t *testing.T) {
 	if _, _, err := ParseHierarchy(b.String()); err == nil {
 		t.Fatal("over the import limit must fail rather than truncate silently")
 	}
-	// Deterministic.
+
 	a, _, _ := ParseHierarchy("Unit 1\n1. A\n1.1 B")
 	c, _, _ := ParseHierarchy("Unit 1\n1. A\n1.1 B")
 	if strings.Join(outline(a), "|") != strings.Join(outline(c), "|") {

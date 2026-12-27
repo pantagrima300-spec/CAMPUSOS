@@ -23,8 +23,6 @@ type okDB struct{}
 
 func (okDB) Ping(context.Context) error { return nil }
 
-// Unused store methods panic via the nil embedded interface; the routes under
-// test must never reach storage.
 type noStore struct{ auth.Store }
 type noCatalog struct{ catalog.Store }
 type noProfile struct{ profile.Store }
@@ -60,7 +58,6 @@ func TestPublicRoutes(t *testing.T) {
 	}
 }
 
-// Every non-auth data route must reject anonymous and forged requests.
 func TestProtectedRoutesRequireAuthentication(t *testing.T) {
 	r, _ := newTestRouter(t)
 	const id = "11111111-1111-1111-1111-111111111111"

@@ -18,7 +18,6 @@ export function LevelBadge({ level }: { level: Level }) {
 
 const linkClass = "inline-flex min-h-10 items-center rounded-lg border border-line bg-panel px-4 text-sm font-bold text-ink hover:bg-soft";
 
-/** Turns a recommendation's action into the right button: a link, or one that starts a practice session. */
 export function ActionButton({ action, label }: { action: Action; label: string }) {
   const nav = useNavigate();
   const start = useMutation({
@@ -49,7 +48,6 @@ export function ActionButton({ action, label }: { action: Action; label: string 
   }
 }
 
-/** One skill: name, level, a bar for accuracy, and the sample size in words. */
 export function SkillRow({ s }: { s: Skill }) {
   const pct = s.accuracy === null ? 0 : Math.round(s.accuracy * 100);
   const bar = s.level === "strong" ? "bg-ok" : s.level === "weak" ? "bg-danger" : s.level === "developing" ? "bg-warn" : "bg-ink-muted";

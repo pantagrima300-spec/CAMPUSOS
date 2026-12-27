@@ -34,7 +34,6 @@ func useWorker(t *testing.T, path string) {
 func TestIsolatedPDFWorker(t *testing.T) {
 	useWorker(t, goBuild(t, t.TempDir(), "../../../cmd/pdfworker"))
 
-	// A normal file gives the same answer as in-process parsing.
 	data := tinyPDF("Photosynthesis converts light to chemical energy")
 	pages, err := Extract(Kind{"application/pdf"}, data)
 	if err != nil || len(pages) != 1 || !strings.Contains(pages[0].Text, "Photosynthesis") || pages[0].Number != 1 {
@@ -43,14 +42,14 @@ func TestIsolatedPDFWorker(t *testing.T) {
 	if n, err := PDFPageCount(data); err != nil || n != 1 {
 		t.Fatalf("isolated count: %d %v", n, err)
 	}
-	// Garbage and a text-less PDF behave as before.
+
 	if _, err := Extract(Kind{"application/pdf"}, []byte("%PDF-1.4 not really a pdf")); err == nil {
 		t.Fatal("garbage accepted")
 	}
 	if pages, err := Extract(Kind{"application/pdf"}, tinyPDF("")); !errors.Is(err, ErrNoText) || len(pages) != 1 {
 		t.Fatalf("blank PDF: %v %v", err, pages)
 	}
-	// The bomb is refused inside the worker.
+
 	if _, err := Extract(Kind{"application/pdf"}, bombPDF(80<<20)); !errors.Is(err, ErrPDFTooComplex) {
 		t.Fatalf("bomb: %v", err)
 	}
@@ -59,7 +58,6 @@ func TestIsolatedPDFWorker(t *testing.T) {
 	}
 }
 
-// A tiny stand-in worker lets us test what the API does when the worker misbehaves.
 func fakeWorker(t *testing.T, body string) string {
 	t.Helper()
 	dir := t.TempDir()

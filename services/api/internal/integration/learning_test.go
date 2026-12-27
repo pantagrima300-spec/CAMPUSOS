@@ -144,7 +144,6 @@ func TestLearningProfile(t *testing.T) {
 		t.Fatalf("definitions missing: %v", p)
 	}
 
-	// Another student sees only their own, empty, profile.
 	b := call(200, "GET", "/learning/profile", tokB, nil)
 	if len(objs(b, "subjects")) != 0 || b["workload"].(map[string]any)["completion_percent"] != nil || b["mistakes"].(map[string]any)["wrong_answers"].(float64) != 0 {
 		t.Fatalf("B sees A's data: %v", b)

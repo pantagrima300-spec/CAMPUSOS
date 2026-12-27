@@ -37,7 +37,6 @@ interface Item {
   end?: boolean;
 }
 
-/** Only real, working destinations. Modules that are not built yet are listed separately and disabled. */
 export const NAV_GROUPS: { title: string; items: Item[] }[] = [
   { title: "Overview", items: [{ to: "/", label: "Dashboard", icon: IconGrid, end: true }] },
   {
@@ -101,7 +100,6 @@ const initials = (name: string) =>
     .map((p) => p[0]!.toUpperCase())
     .join("") || "?";
 
-/** Closes a popover on outside click or Escape. */
 function useDismiss(open: boolean, close: () => void) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -306,7 +304,6 @@ function BottomTabs() {
   );
 }
 
-/** The signed-in frame: sidebar on large screens, a drawer plus bottom tabs on small ones. */
 export function AppShell({ profile, children }: { profile: Profile; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();

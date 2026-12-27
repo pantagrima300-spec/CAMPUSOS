@@ -2,7 +2,6 @@ package optlab
 
 import "math"
 
-// Stat summarises repeated measurements: mean, sample SD and a 95% Student-t interval of the mean.
 type Stat struct {
 	N      int     `json:"n"`
 	Mean   float64 `json:"mean"`
@@ -13,8 +12,6 @@ type Stat struct {
 
 var tCrit = map[int]float64{4: 2.776, 9: 2.262, 14: 2.145, 19: 2.093, 24: 2.064, 29: 2.045, 39: 2.023, 49: 2.009, 99: 1.984}
 
-// tValue is the two-sided 95% critical value for df degrees of freedom: the table entry at or below df
-// (slightly conservative between entries), 3.18 for df < 4, and 1.96 beyond the table.
 func tValue(df int) float64 {
 	if df < 4 {
 		return 3.18

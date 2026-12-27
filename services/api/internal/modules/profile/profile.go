@@ -1,6 +1,3 @@
-// Package profile manages the signed-in student's profile and their personal
-// academic workspace. Workspace values are self-reported labels used to organise
-// the student's own data; they are not official institutional records.
 package profile
 
 import (
@@ -39,7 +36,7 @@ type User struct {
 
 type Profile struct {
 	User      User       `json:"user"`
-	Workspace *Workspace `json:"workspace"` // null until onboarding is completed
+	Workspace *Workspace `json:"workspace"`
 }
 
 type WorkspaceInput struct {
@@ -66,24 +63,21 @@ type Handler struct {
 	extra func(chi.Router)
 }
 
-// WithRoutes lets another module add routes under /me (account deletion and export) without a second mount.
 func (h *Handler) WithRoutes(fn func(chi.Router)) *Handler { h.extra = fn; return h }
 
 func NewHandler(s Store) *Handler { return &Handler{store: s} }
 
-// Routes returns /me routes; mount them behind authentication.
 func (h *Handler) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.Get("/", h.get)
 	r.Patch("/", h.patch)
 	r.Put("/workspace", h.putWorkspace)
-	if h != nil && h.extra != nil { // h is nil in tests that mount no profile
+	if h != nil && h.extra != nil {
 		h.extra(r)
 	}
 	return r
 }
 
-// ValidAcademicYear accepts "2025-26": four digits, hyphen, the next year's last two digits.
 func ValidAcademicYear(s string) bool {
 	if len(s) != 7 || s[4] != '-' {
 		return false
@@ -96,7 +90,6 @@ func ValidAcademicYear(s string) bool {
 	return end == (start+1)%100
 }
 
-// ValidateWorkspace returns per-field messages for invalid input.
 func ValidateWorkspace(in WorkspaceInput) map[string]string {
 	f := map[string]string{}
 	if !catalog.IsUUID(in.UniversityID) {
@@ -126,7 +119,7 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 	uid, _ := auth.UserID(r.Context())
 	p, err := h.store.Get(r.Context(), uid)
 	if errors.Is(err, ErrNotFound) {
-		httpx.WriteError(w, httpx.Unauthorized("authentication required")) // account no longer exists
+		httpx.WriteError(w, httpx.Unauthorized("authentication required"))
 		return
 	}
 	if err != nil {

@@ -1,4 +1,3 @@
-// Apply the saved (or system) theme before first paint to avoid a flash of the wrong theme.
 (function () {
   try {
     var s = localStorage.getItem("campusos.theme");

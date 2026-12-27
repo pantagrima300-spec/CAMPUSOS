@@ -1,5 +1,3 @@
-// Command loadunis loads data/universities.json (an open dataset with recorded source and licence) into the
-// universities table. Safe to re-run: rows are matched by external id. Usage: DATABASE_URL=... go run ./cmd/loadunis [file]
 package main
 
 import (

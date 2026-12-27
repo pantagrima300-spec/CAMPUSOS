@@ -1,6 +1,3 @@
--- Evolution Phase 7C: private learning goals. A goal stores only what the student chose (a kind, a target and a
--- date range). Progress is never stored or typed in: it is computed on read from the planner, study sessions and
--- practice answers the student already has. Rollback: down/0025_learning_goals.down.sql (manual).
 CREATE TABLE learning_goals (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,

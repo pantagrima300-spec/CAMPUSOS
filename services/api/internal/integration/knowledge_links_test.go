@@ -102,7 +102,6 @@ func TestKnowledgeLinksEndToEnd(t *testing.T) {
 	}
 	bs, heaps := node("Binary search"), node("Heaps")
 
-	// ---- suggestions are lexical, explained, and never stored ----
 	sug := list(call(200, "GET", K("/nodes/"+bs+"/suggestions"), tokA, nil))
 	got := map[string][]any{}
 	for _, s := range sug {
@@ -117,13 +116,12 @@ func TestKnowledgeLinksEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// ---- linking ----
 	call(422, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{})
 	call(422, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{"document_id": doc, "question_id": q1})
 	call(201, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{"question_id": q1})
 	call(201, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{"question_id": q2})
 	l := call(201, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{"document_id": doc})
-	call(409, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{"question_id": q1}) // duplicate
+	call(409, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{"question_id": q1})
 	rel := map[string]string{}
 	for _, q := range list2(l, "questions") {
 		m := q.(map[string]any)
@@ -140,11 +138,10 @@ func TestKnowledgeLinksEndToEnd(t *testing.T) {
 		t.Fatalf("graph link counts: %v", g["links"])
 	}
 
-	// ---- isolation ----
 	call(404, "GET", K("/nodes/"+bs+"/links"), tokB, nil)
 	call(404, "GET", K("/nodes/"+bs+"/suggestions"), tokB, nil)
 	call(404, "POST", K("/nodes/"+bs+"/links"), tokB, map[string]any{"question_id": qB})
-	call(404, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{"question_id": qB}) // another student's question
+	call(404, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{"question_id": qB})
 	call(404, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{"document_id": docB})
 	var linkID string
 	if err := pool.QueryRow(ctx, `SELECT id::text FROM knowledge_links WHERE question_id = $1::uuid`, q1).Scan(&linkID); err != nil {
@@ -158,7 +155,6 @@ func TestKnowledgeLinksEndToEnd(t *testing.T) {
 		t.Fatal("a link needs exactly one target")
 	}
 
-	// ---- recommendations come from confirmed structure and links, with reasons ----
 	rep := call(200, "GET", K("/recommendations?subject_id="+ds), tokA, nil)
 	kinds := map[string]bool{}
 	for _, r := range list2(rep, "recommendations") {
@@ -173,7 +169,6 @@ func TestKnowledgeLinksEndToEnd(t *testing.T) {
 	}
 	call(404, "GET", K("/recommendations?subject_id="+ds), tokB, nil)
 
-	// ---- cap, rejected nodes, cascades ----
 	saved := knowledge.MaxLinksPerNode
 	knowledge.MaxLinksPerNode = 3
 	call(409, "POST", K("/nodes/"+bs+"/links"), tokA, map[string]any{"question_id": q3})
@@ -181,7 +176,7 @@ func TestKnowledgeLinksEndToEnd(t *testing.T) {
 	call(200, "PUT", K("/nodes/"+heaps+"/status"), tokA, map[string]any{"status": "rejected"})
 	call(409, "POST", K("/nodes/"+heaps+"/links"), tokA, map[string]any{"question_id": q3})
 	call(204, "DELETE", K("/links/"+linkID), tokA, nil)
-	call(204, "DELETE", "/practice/questions/"+q2, tokA, nil) // deleting the question removes its link
+	call(204, "DELETE", "/practice/questions/"+q2, tokA, nil)
 	var n int
 	if err := pool.QueryRow(ctx, `SELECT count(*)::int FROM knowledge_links WHERE node_id = $1::uuid`, bs).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("links left: %d %v", n, err)
@@ -217,7 +212,7 @@ func TestKnowledgeLinksDownMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, string(sqlText)); err != nil {
 		t.Fatalf("down migration: %v", err)
 	}

@@ -1,10 +1,6 @@
 import { z } from "zod";
 import { listOf } from "./identity";
 
-/**
- * AI Study Assistant contracts (Phase 5). Answers are model output: `basis` says whether an answer
- * is backed by cited excerpts of the student's own documents, so clients can label it honestly.
- */
 
 export const ASSISTANT_MODES = ["ask", "explain", "hint", "quiz", "summarise"] as const;
 export const ASSISTANT_LEVELS = ["beginner", "intermediate", "advanced"] as const;
@@ -22,7 +18,6 @@ export const assistantStatusSchema = z.object({
   daily_remaining: z.number(),
   max_upload_bytes: z.number(),
   max_documents: z.number(),
-  /** Scanned PDFs can be read by an external vision model, after the student confirms each time. */
   ocr: z.boolean().default(false),
   ocr_max_pages: z.number().default(0),
   ocr_pages_left: z.number().default(0),
@@ -40,16 +35,12 @@ export const documentSchema = z.object({
   chunk_count: z.number(),
   embedding_model: z.string().nullable(),
   created_at: z.string(),
-  /** extracted: the file's own text; ocr_vision: transcribed by an AI vision model and not yet checked. */
   text_source: z.enum(["extracted", "ocr_vision"]).default("extracted"),
-  /** A scanned PDF with no text yet. */
   needs_ocr: z.boolean().default(false),
-  /** The uploaded file is kept, so it can be reprocessed. */
   has_original: z.boolean().default(false),
 });
 export type StudyDocument = z.infer<typeof documentSchema>;
 export const documentListSchema = listOf(documentSchema);
-/** Upload and reprocess reply: the document plus an optional warning (e.g. keyword search only). */
 export const documentResultSchema = documentSchema.extend({ warning: z.string().optional() });
 export type DocumentResult = z.infer<typeof documentResultSchema>;
 
@@ -61,7 +52,7 @@ export const chunkSchema = z.object({
   document_id: z.guid(),
   document_title: z.string(),
   index: z.number(),
-  page: z.number(), // 0 = no page information
+  page: z.number(),
   content: z.string(),
 });
 export type Chunk = z.infer<typeof chunkSchema>;
@@ -77,7 +68,6 @@ export const conversationListSchema = listOf(conversationSchema);
 
 export const BASES = ["grounded", "general", "insufficient", "action"] as const;
 
-/** A change the assistant proposed. Nothing happens until the student confirms; see docs/api-spec.md. */
 export const ACTION_STATUSES = ["info", "proposed", "confirmed", "failed", "cancelled", "expired"] as const;
 export const assistantActionSchema = z.object({
   id: z.guid(),
@@ -123,7 +113,6 @@ export const askInputSchema = z.object({
   level: z.enum(ASSISTANT_LEVELS).or(z.literal("")).default(""),
   document_ids: z.array(z.guid()).max(10, "Select at most 10 documents").default([]),
   allow_general: z.boolean().default(false),
-  /** Set by clients that can show confirmation cards; without it the assistant never proposes actions. */
   allow_actions: z.boolean().default(false),
 });
 export type AskInput = z.input<typeof askInputSchema>;
@@ -136,7 +125,6 @@ export const MODE_LABELS: Record<(typeof ASSISTANT_MODES)[number], string> = {
   summarise: "Summarise",
 };
 
-/** How to describe where an answer came from. */
 export function basisLabel(basis: AssistantMessage["basis"]): string {
   switch (basis) {
     case "grounded":
@@ -152,7 +140,6 @@ export function basisLabel(basis: AssistantMessage["basis"]): string {
   }
 }
 
-/** Client-side file check mirroring the server (extension and size); the server decides for real. */
 export function validateUpload(name: string, size: number): string | null {
   const lower = name.toLowerCase();
   if (!ACCEPTED_EXTENSIONS.some((e) => lower.endsWith(e))) return "Upload a PDF, .txt or .md file";
@@ -163,7 +150,6 @@ export function validateUpload(name: string, size: number): string | null {
 
 export type TextPart = { type: "text"; text: string } | { type: "cite"; ref: number };
 
-/** Splits an answer into text and [n] citation markers so clients can render them as links. */
 export function splitCitations(text: string): TextPart[] {
   const parts: TextPart[] = [];
   const re = /\[(\d{1,3})\]/g;

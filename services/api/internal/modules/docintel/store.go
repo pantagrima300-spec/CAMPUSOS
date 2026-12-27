@@ -56,7 +56,7 @@ type Summary struct {
 	Title          string   `json:"title"`
 	Filename       string   `json:"filename"`
 	PageCount      int      `json:"page_count"`
-	Status         string   `json:"status"` // not_analysed, ready, needs_review
+	Status         string   `json:"status"`
 	DocType        *string  `json:"doc_type"`
 	TypeConfidence *float32 `json:"doc_type_confidence"`
 	TextConfidence *float32 `json:"text_confidence"`
@@ -65,7 +65,7 @@ type Summary struct {
 
 type Source struct {
 	Title, Mime, Text string
-	TextSource        string // extracted | ocr_vision
+	TextSource        string
 }
 
 type Store interface {
@@ -100,14 +100,12 @@ func (s *PGStore) TypeOverride(ctx context.Context, uid, docID string) (string, 
 	return t, err
 }
 
-// Save replaces the page records and every still-suggested item; items the student already confirmed,
-// rejected or corrected are kept, and a new suggestion that repeats one of them is not added again.
 func (s *PGStore) Save(ctx context.Context, uid, docID string, a Analysis, typeMethod string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var ok bool
 	if err := tx.QueryRow(ctx, `SELECT true FROM documents WHERE user_id = $1::uuid AND id = $2::uuid FOR UPDATE`, uid, docID).Scan(&ok); errors.Is(err, pgx.ErrNoRows) {
 		return ErrNotFound
@@ -275,8 +273,6 @@ SELECT d.id::text, d.title, d.filename, d.page_count, COALESCE(a.status, 'not_an
 	return out, rows.Err()
 }
 
-// UpdateItem sets confirmed, rejected or suggested (undo); with a value the item becomes corrected and the
-// first original value is kept.
 func (s *PGStore) UpdateItem(ctx context.Context, uid, itemID, status string, value *string) (Stored, error) {
 	var row pgx.Row
 	if value != nil {

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
-// In-memory stand-in for the OS keystore.
 const store = vi.hoisted(() => ({ value: null as string | null, sets: [] as string[] }));
 vi.mock("./tokenStore", () => ({
   tokenStore: {

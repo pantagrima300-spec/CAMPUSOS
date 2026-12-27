@@ -28,7 +28,6 @@ const base = {
 };
 
 const ev = (name: string, data: object) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
-/** A streamed reply: a start event, the answer in pieces, then the checked final message. */
 const streamed = (result: { user_message: object; assistant_message: { content: string }; dropped_citations: number }, pieces?: string[]) => ({
   sse: [ev("start", { user_message: result.user_message }), ...(pieces ?? [result.assistant_message.content]).map((text) => ev("delta", { text })), ev("done", result)],
 });
@@ -90,7 +89,7 @@ describe("AI Study Assistant", () => {
     const form = (call.body as { form: Record<string, unknown>; contentType: string | null }).form;
     expect((form.file as File).name).toBe("notes.txt");
     expect(form.title).toBe("Notes");
-    expect((call.body as { contentType: string | null }).contentType).toBeNull(); // the browser must set the multipart boundary
+    expect((call.body as { contentType: string | null }).contentType).toBeNull();
   });
 
   it("asks a question about the selected document and shows basis and a citation that opens its source", async () => {

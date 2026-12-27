@@ -347,7 +347,7 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request, uid string) {
 		a.SelectedOptionID = in.SelectedOptionID
 	case "numerical":
 		a.NumericResponse = in.NumericResponse
-	default: // short, long, conceptual, interview
+	default:
 		a.SelfCorrect = in.SelfCorrect
 	}
 	if err := h.store.RecordAttempt(r.Context(), uid, sid, in.QuestionID, a); err != nil {
@@ -357,9 +357,6 @@ func (h *Handler) answer(w http.ResponseWriter, r *http.Request, uid string) {
 	httpx.WriteJSON(w, http.StatusCreated, resultFor(it.Question, a))
 }
 
-// reveal shows a short question's model answer so the student can judge their own answer. It is
-// allowed only for short questions: for the other kinds the server grades the answer, so showing it
-// first would defeat the practice.
 func (h *Handler) reveal(w http.ResponseWriter, r *http.Request, uid string) {
 	sid, ok := pathID(w, r, "id")
 	if !ok {

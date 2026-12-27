@@ -1,9 +1,5 @@
 import { z } from "zod";
 
-/**
- * Coding Arena contracts (Phase 7). Problems and test cases are the student's own. Code runs in a separate,
- * isolated service and results come from real executions: the client never grades anything itself.
- */
 
 export const CODE_LANGUAGES = ["python", "javascript"] as const;
 export type CodeLanguage = (typeof CODE_LANGUAGES)[number];
@@ -26,7 +22,6 @@ export const VERDICT_LABELS: Record<Verdict, string> = {
   skipped: "Not run",
 };
 
-/** Plain-language hint under a verdict. */
 export const VERDICT_HELP: Partial<Record<Verdict, string>> = {
   wrong_answer: "The program finished but its output did not match. Trailing spaces and blank lines are ignored; everything else must match exactly.",
   time_limit: "The program ran longer than the problem's time limit.",
@@ -38,7 +33,6 @@ export const VERDICT_HELP: Partial<Record<Verdict, string>> = {
 
 export const isPass = (v: string | null) => v === "accepted" || v === "ran";
 
-/** UTF-8 byte length (the server limits bytes, not characters). */
 const utf8Bytes = (s: string) => {
   let n = 0;
   for (const ch of s) {
@@ -48,7 +42,6 @@ const utf8Bytes = (s: string) => {
   return n;
 };
 
-// ---- inputs ----
 
 export const testInputSchema = z.object({
   input: z.string().max(MAX_TEXT_CHARS, "At most 20000 characters").default(""),
@@ -73,13 +66,11 @@ export type SubmitInput = z.infer<typeof submitInputSchema>;
 export const runInputSchema = submitInputSchema.extend({ stdin: z.string().max(MAX_TEXT_CHARS, "At most 20000 characters").default("") });
 export type RunInput = z.input<typeof runInputSchema>;
 
-/** A small starting point per language that reads input and prints output. */
 export const STARTERS: Record<CodeLanguage, string> = {
   python: "# Read from standard input, write to standard output.\nname = input()\nprint(f\"Hello, {name}!\")\n",
   javascript: "// Read from standard input, write to standard output.\nconst lines = require(\"fs\").readFileSync(0, \"utf8\").split(\"\\n\");\nconsole.log(`Hello, ${lines[0]}!`);\n",
 };
 
-// ---- responses ----
 
 export const testSchema = z.object({ id: z.string(), position: z.number(), input: z.string(), expected_output: z.string() });
 
@@ -138,7 +129,6 @@ export const codingStatusSchema = z.object({
 });
 export type CodingStatus = z.infer<typeof codingStatusSchema>;
 
-/** One line summarising a finished submission, e.g. "Accepted · 2/2 tests · 12 ms". */
 export function summariseSubmission(s: Pick<Submission, "kind" | "status" | "verdict" | "passed" | "total" | "max_time_ms">): string {
   if (s.status !== "done" || s.verdict === null) return s.status === "running" ? "Running…" : "Waiting in the queue…";
   const parts: string[] = [VERDICT_LABELS[s.verdict]];

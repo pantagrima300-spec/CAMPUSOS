@@ -8,23 +8,18 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/planner"
 )
 
-// Workloads vary how much work there is relative to the time available. Demand is the ratio of total task
-// minutes to the usable capacity (free time capped by the daily limit).
 var Workloads = []string{"light", "medium", "heavy", "overloaded"}
 
 var demand = map[string]float64{"light": 0.35, "medium": 0.7, "heavy": 1.0, "overloaded": 1.4}
 var taskCount = map[string]int{"light": 6, "medium": 10, "heavy": 14, "overloaded": 18}
 
-// Generate builds a reproducible synthetic week: the same workload and seed always give the same problem.
-// The week is invented (evening availability on weekdays, longer windows at weekends, some evening classes);
-// it is a test bed, not a model of any real student.
 func Generate(workload string, seed int64) (*Problem, error) {
 	dem, ok := demand[workload]
 	if !ok {
 		return nil, fmt.Errorf("unknown workload %q", workload)
 	}
 	r := rand.New(rand.NewSource(seed))
-	start := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC) // a Monday
+	start := time.Date(2026, 3, 2, 0, 0, 0, 0, time.UTC)
 	p := &Problem{Settings: planner.DefaultSettings, W: DefaultWeights, Preferred: []planner.Interval{{Start: 18 * 60, End: 21 * 60}}}
 	for i := 0; i < 7; i++ {
 		d := planner.Day{Date: start.AddDate(0, 0, i).Format("2006-01-02")}
@@ -61,7 +56,7 @@ func Generate(workload string, seed int64) (*Problem, error) {
 			ID:         fmt.Sprintf("t%02d", i),
 			Subject:    subjects[r.Intn(len(subjects))],
 			Minutes:    max(planner.MinChunk, int(raw[i]/sum*dem*float64(capacity))/5*5),
-			Priority:   0.6*importance + 0.4*float64(diff)/5, // difficulty enters through priority
+			Priority:   0.6*importance + 0.4*float64(diff)/5,
 			Difficulty: diff,
 			DueDay:     -1,
 		}
@@ -70,7 +65,7 @@ func Generate(workload string, seed int64) (*Problem, error) {
 		}
 		p.Tasks = append(p.Tasks, t)
 	}
-	for i := 0; i < n; i++ { // revision tasks for about a quarter of the tasks
+	for i := 0; i < n; i++ {
 		if r.Float64() < 0.25 {
 			b := p.Tasks[i]
 			p.Tasks = append(p.Tasks, Task{ID: b.ID + "r", Subject: b.Subject, Minutes: 30 + 10*r.Intn(4), Priority: b.Priority * 0.8, Difficulty: b.Difficulty, DueDay: -1, RevisionOf: b.ID})

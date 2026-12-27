@@ -1,8 +1,3 @@
-// Package docintel analyses a student's already-uploaded documents: per-page text quality with flags,
-// headings, a rule-based document type, metadata and (for syllabi) a suggested topic outline. Every item
-// carries a page, a method and a confidence, and stays a suggestion until the student confirms it.
-// The engine is deterministic and has no external dependencies; its confidences are heuristic scores, not
-// probabilities, and the document-type rules are measured only on a small self-written set (see docs).
 package docintel
 
 import (
@@ -12,7 +7,6 @@ import (
 	"unicode/utf8"
 )
 
-// EngineVersion changes whenever any rule, threshold or formula below changes.
 const EngineVersion = "1.0"
 
 const (
@@ -21,8 +15,7 @@ const (
 	FlagTable   = "table_suspected"
 	FlagMath    = "math_suspected"
 	FlagFigure  = "figure_suspected"
-	// FlagOCR marks a page whose text was transcribed by an AI vision model. The readability score cannot say
-	// whether the transcription is right, so every such page is flagged for the student to check.
+
 	FlagOCR = "ocr_unverified"
 
 	MethodOCRVision = "ocr_vision"
@@ -45,11 +38,6 @@ var (
 	mathSyms   = "∑∫√≤≥≠≈±∂π∞∈∀∃λθ"
 )
 
-// AnalysePage scores how trustworthy the page's text looks and flags content a text layer cannot give us
-// faithfully. Confidence = wordlike x (1 - min(1, 10 x garble)) x min(1, chars/150) where wordlike is the
-// share of tokens that are plain 2 to 20 letter words (digits, punctuation and symbol runs lower it) and
-// garble is the share of characters that are neither letters, digits, punctuation, symbols nor spaces
-// (this includes U+FFFD). It measures "does this look like readable text", not whether the text is correct.
 func AnalysePage(number int, text, method string) PageInfo {
 	p := analysePage(number, text, method)
 	if method == MethodOCRVision {
@@ -120,8 +108,6 @@ func analysePage(number int, text, method string) PageInfo {
 	return p
 }
 
-// tableSuspected: three or more consecutive lines that each contain a column-like gap (two or more spaces,
-// a tab) or a pipe-separated row.
 func tableSuspected(text string) bool {
 	run := 0
 	for _, l := range strings.Split(text, "\n") {
@@ -137,7 +123,6 @@ func tableSuspected(text string) bool {
 	return false
 }
 
-// mathSuspected: at least three math symbols, or two lines that look like formulas.
 func mathSuspected(text string) bool {
 	syms := 0
 	for _, r := range text {
@@ -157,7 +142,6 @@ func mathSuspected(text string) bool {
 	return n >= 2
 }
 
-// TextConfidence is the character-weighted mean page confidence (0 for an empty document).
 func TextConfidence(pages []PageInfo) float32 {
 	var sum, w float64
 	for _, p := range pages {
@@ -182,9 +166,6 @@ var (
 	headNumberedRe = regexp.MustCompile(`^\d+(\.\d+){0,2}[.)]?\s+\p{L}`)
 )
 
-// DetectHeadings finds short standalone lines that look like headings, using only visible cues:
-// "Unit/Chapter/Module N" (0.85), numbered titles (0.65), ALL CAPS lines (0.55) and short Title Case lines
-// without a final full stop (0.35). Confidence orders the cues; it is not a probability.
 func DetectHeadings(pages []string) []Heading {
 	var out []Heading
 	for i, text := range pages {
@@ -263,9 +244,6 @@ var (
 	yearRe       = regexp.MustCompile(`\b(20\d\d(?:\s*[-–/]\s*(?:20)?\d\d)?)\b`)
 )
 
-// ExtractMetadata reads a course code, credits and an academic year from the first two pages only (that is
-// where they appear in syllabi and papers). It returns the first match of each. These are strings that
-// look like such values; they are not verified against any institutional record.
 func ExtractMetadata(pages []string) []Meta {
 	var out []Meta
 	seen := map[string]bool{}

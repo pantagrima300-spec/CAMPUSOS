@@ -11,18 +11,15 @@ import (
 	"golang.org/x/crypto/argon2"
 )
 
-// Argon2id parameters follow the OWASP minimum recommendation
-// (19 MiB, 2 iterations, 1 lane). Stored in the hash so they can be raised later.
 const (
 	argonMemoryKiB = 19 * 1024
 	argonTime      = 2
 	argonThreads   = 1
 	argonKeyLen    = 32
 	argonSaltLen   = 16
-	maxMemoryKiB   = 256 * 1024 // refuse absurd parameters from a tampered hash
+	maxMemoryKiB   = 256 * 1024
 )
 
-// HashPassword returns a PHC-formatted Argon2id hash.
 func HashPassword(password string) (string, error) {
 	salt := make([]byte, argonSaltLen)
 	if _, err := rand.Read(salt); err != nil {
@@ -36,7 +33,6 @@ func HashPassword(password string) (string, error) {
 
 var errBadHash = errors.New("malformed password hash")
 
-// VerifyPassword reports whether password matches the PHC hash, in constant time.
 func VerifyPassword(password, encoded string) (bool, error) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[1] != "argon2id" {

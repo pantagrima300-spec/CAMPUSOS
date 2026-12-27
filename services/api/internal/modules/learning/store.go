@@ -7,10 +7,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Store reads the raw rows the profile is computed from. Every statement filters by user_id.
 type Store interface {
 	Load(ctx context.Context, uid string, now time.Time) (Inputs, error)
-	// RevisionContext returns the node-to-topic links and the topics that already have a planned session today or later.
+
 	RevisionContext(ctx context.Context, uid string, now time.Time) (links map[string]TopicLink, planned map[string]string, err error)
 }
 

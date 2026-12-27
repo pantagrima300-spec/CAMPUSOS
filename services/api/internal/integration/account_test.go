@@ -33,8 +33,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// Foreign keys to users that are deliberately NOT cascades. Anything else that is not a cascade would either
-// block account deletion (NO ACTION) or leave a student's rows behind, so a new one must be added here on purpose.
 var expectedNonCascade = map[string]string{
 	"universities.created_by": "SET NULL", "departments.created_by": "SET NULL", "programmes.created_by": "SET NULL",
 	"audit_log.user_id": "SET NULL", "room_removed.removed_by": "SET NULL", "room_tasks.created_by": "SET NULL",
@@ -57,7 +55,6 @@ func TestAccountSchemaDeletionGuarantees(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 1. Every foreign key that points at users is a cascade, or is in the reviewed allow-list.
 	rows, err := pool.Query(ctx, `
 SELECT c.conrelid::regclass::text || '.' || a.attname,
        CASE c.confdeltype WHEN 'c' THEN 'CASCADE' WHEN 'n' THEN 'SET NULL' WHEN 'a' THEN 'NO ACTION' WHEN 'r' THEN 'RESTRICT' ELSE 'OTHER' END
@@ -90,8 +87,6 @@ SELECT c.conrelid::regclass::text || '.' || a.attname,
 		}
 	}
 
-	// 2. Every table that carries a user_id column is reachable from users through cascading foreign keys,
-	//    including the composite ones that go through a parent table.
 	var unreachable []string
 	rows, err = pool.Query(ctx, `
 WITH RECURSIVE reach(tbl) AS (
@@ -115,7 +110,7 @@ SELECT c.table_name FROM information_schema.columns c
 		unreachable = append(unreachable, n)
 	}
 	rows.Close()
-	// audit_log keeps its rows with the user cleared (SET NULL), on purpose.
+
 	for _, n := range unreachable {
 		if n != "audit_log" {
 			t.Errorf("table %s has a user_id column but is not removed when the user is deleted", n)
@@ -200,7 +195,6 @@ func TestAccountDeleteAndExport(t *testing.T) {
 		return s
 	}
 
-	// ---- seed student A across several modules, and a private marker for B ----
 	sub := str(call(201, "POST", "/academics/subjects", tok["a"], map[string]any{"name": "A-MARKER-Maths", "semester": 2}), "id")
 	call(201, "POST", "/planner/subjects/"+sub+"/import", tok["a"], map[string]any{"text": "Limits\nSeries"})
 	q := str(call(201, "POST", "/practice/questions", tok["a"], map[string]any{"subject_id": sub, "kind": "short", "prompt": "A-MARKER-question", "model_answer": "m", "difficulty": 2}), "id")
@@ -211,7 +205,6 @@ func TestAccountDeleteAndExport(t *testing.T) {
 	doc := one(`INSERT INTO documents (user_id, title, filename, mime_type, size_bytes) VALUES ($1::uuid, 'A notes', 'a.txt', 'text/plain', 5) RETURNING id::text`, uid["a"])
 	exec(`INSERT INTO document_chunks (document_id, user_id, chunk_index, content, embedding) VALUES ($1::uuid, $2::uuid, 0, 'A-MARKER-chunk', '[0.1,0.2,0.3]'::vector)`, doc, uid["a"])
 
-	// rooms: R1 A owns with B (older) and C; R2 A owns alone; R3 B owns with A as a member
 	room := func(owner, title string) string {
 		return one(`INSERT INTO study_rooms (owner_id, title, visibility, invite_code) VALUES ($1::uuid, $2, 'private', upper(substr(md5(random()::text), 1, 10))) RETURNING id::text`, uid[owner], title)
 	}
@@ -268,7 +261,6 @@ func TestAccountDeleteAndExport(t *testing.T) {
 	}
 	bBefore := rowsFor(uid["b"])
 
-	// ---- export ----
 	get := func(token, path string) (int, string, http.Header) {
 		req, _ := http.NewRequest("GET", c.base+path, nil)
 		if token != "" {
@@ -333,7 +325,6 @@ func TestAccountDeleteAndExport(t *testing.T) {
 		t.Errorf("export should be audited once, got %s", n)
 	}
 
-	// ---- refusing to delete ----
 	call(401, "DELETE", "/me", "", map[string]any{"password": pw})
 	call(422, "DELETE", "/me", tok["a"], map[string]any{})
 	call(422, "DELETE", "/me", tok["a"], map[string]any{"password": "wrong-password-entirely"})
@@ -344,7 +335,6 @@ func TestAccountDeleteAndExport(t *testing.T) {
 		t.Fatal("the account must survive a refused deletion")
 	}
 
-	// ---- delete ----
 	res := call(200, "DELETE", "/me", tok["a"], map[string]any{"password": pw})
 	if res["deleted"] != true || res["rooms_handed_over"] != 1.0 || res["rooms_deleted"] != 1.0 || str(res, "statement") == "" {
 		t.Fatalf("delete result: %v", res)
@@ -362,7 +352,7 @@ func TestAccountDeleteAndExport(t *testing.T) {
 			t.Errorf("%s -> %s", q, n)
 		}
 	}
-	// R1 passes to B (joined before C); one owner; C still a member; messages stay, A's without a name.
+
 	if owner := one(`SELECT owner_id::text FROM study_rooms WHERE id = $1::uuid`, r1); owner != uid["b"] {
 		t.Errorf("R1 owner should be B, got %s", owner)
 	}
@@ -381,21 +371,21 @@ func TestAccountDeleteAndExport(t *testing.T) {
 	if n := one(`SELECT count(*)::text FROM study_rooms WHERE id = $1::uuid AND owner_id = $2::uuid`, r3, uid["b"]); n != "1" {
 		t.Error("R3 must be untouched")
 	}
-	// B and C are untouched.
+
 	bAfter := rowsFor(uid["b"])
 	for tbl, n := range bBefore {
 		if tbl == "audit_log" {
-			continue // B exported earlier in this test, which is correctly logged
+			continue
 		}
 		if bAfter[tbl] != n {
 			t.Errorf("B's rows in %s changed from %d to %d", tbl, n, bAfter[tbl])
 		}
 	}
-	// The event exists without any user id.
+
 	if n := one(`SELECT count(*)::text FROM audit_log WHERE user_id IS NULL AND action = 'account.deleted:rooms_handed_over=1:rooms_deleted=1' AND created_at > now() - interval '5 minutes'`); n == "0" {
 		t.Error("the deletion should be recorded in the security log without a user id")
 	}
-	// The old tokens and credentials are useless.
+
 	call(401, "POST", "/auth/login", "", map[string]any{"email": emails["a"], "password": pw})
 	call(401, "DELETE", "/me", tok["a"], map[string]any{"password": pw})
 	if code, _, _ := get(tok["a"], "/me/export"); code != 401 {
@@ -425,7 +415,7 @@ func TestPurgeRemovesOnlyOldRows(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM audit_log WHERE action = $1`, marker) })
-	// Purge deletes across the whole table; the assertion is that this marker's old row is gone and its recent row is kept.
+
 	if _, _, err := audit.Purge(ctx, pool, now, 365*24*time.Hour, 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}

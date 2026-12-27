@@ -34,8 +34,6 @@ export function OnboardingPage({ existing }: Props) {
   const [debounced, setDebounced] = useState("");
   const [uniId, setUniId] = useState(existing?.university.id ?? "");
   const [uniName, setUniName] = useState(existing?.university.name ?? "");
-  // Programme and branch are chosen from the curated list or typed as "Other"; they are turned into the
-  // workspace's programme and department when saving.
   const [level, setLevel] = useState("");
   const [degree, setDegree] = useState(existing?.programme?.name ?? "");
   const [degreeOther, setDegreeOther] = useState("");

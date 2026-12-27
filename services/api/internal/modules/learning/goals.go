@@ -9,9 +9,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/catalog"
 )
 
-// Goals are private targets the student sets for themselves. Only the target is stored; progress is computed
-// on read from the planner, study sessions and practice answers, so it can never be typed in or inflated.
-
 const (
 	KindTopicsDone   = "topics_done"
 	KindPracticeDays = "practice_days"
@@ -27,7 +24,6 @@ const (
 	statusUpcoming   = "upcoming"
 )
 
-// GoalKind describes what each kind measures, so the UI and the docs never disagree with the formula.
 type GoalKind struct {
 	Key        string `json:"key"`
 	Label      string `json:"label"`
@@ -51,7 +47,6 @@ func kindOf(k string) (GoalKind, bool) {
 	return GoalKind{}, false
 }
 
-// Goal is the stored row (dates as YYYY-MM-DD).
 type Goal struct {
 	ID          string  `json:"id"`
 	Kind        string  `json:"kind"`
@@ -63,17 +58,15 @@ type Goal struct {
 	DueDate     string  `json:"due_date"`
 }
 
-// GoalView is a goal with its computed progress.
 type GoalView struct {
 	Goal
 	Progress  int    `json:"progress"`
-	Percent   int    `json:"percent"` // capped at 100
+	Percent   int    `json:"percent"`
 	Remaining int    `json:"remaining"`
-	DaysLeft  int    `json:"days_left"` // including the due date; 0 once it has passed
-	Status    string `json:"status"`    // upcoming | active | met | missed
+	DaysLeft  int    `json:"days_left"`
+	Status    string `json:"status"`
 }
 
-// GoalInput is what the student sends. StartDate is optional on create (default today) and ignored on update.
 type GoalInput struct {
 	Kind      string  `json:"kind"`
 	SubjectID *string `json:"subject_id"`
@@ -95,8 +88,6 @@ func dayOf(t time.Time) time.Time {
 
 func daysBetween(a, b time.Time) int { return int(b.Sub(a).Hours() / 24) }
 
-// ValidateGoal checks a new or changed goal. topics is the number of topics in the chosen subject (only read
-// for topics_done). allowPastDue lets an update keep a due date that has already passed.
 func ValidateGoal(in GoalInput, today time.Time, topics int, allowPastDue bool) map[string]string {
 	f := map[string]string{}
 	today = dayOf(today)
@@ -159,7 +150,6 @@ func ValidateGoal(in GoalInput, today time.Time, topics int, allowPastDue bool) 
 	return f
 }
 
-// Evaluate attaches progress to a goal. It is pure: progress is measured elsewhere, from the student's own data.
 func Evaluate(g Goal, progress int, now time.Time) GoalView {
 	today := dayOf(now)
 	start, _ := parseDay(g.StartDate)

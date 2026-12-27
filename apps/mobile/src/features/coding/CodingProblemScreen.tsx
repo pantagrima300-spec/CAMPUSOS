@@ -28,7 +28,6 @@ export function CodingProblemScreen({ navigation, route }: NativeStackScreenProp
   const enabled = status.data?.enabled ?? false;
   const inFlight = sub !== null && sub.status !== "done";
 
-  // Poll until the worker has finished the submission.
   useEffect(() => {
     if (!sub || sub.status === "done") return;
     const ctl = new AbortController();

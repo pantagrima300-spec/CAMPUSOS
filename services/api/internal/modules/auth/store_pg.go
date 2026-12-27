@@ -11,21 +11,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PGStore is the PostgreSQL implementation of Store.
 type PGStore struct {
 	pool       *pgxpool.Pool
 	log        *slog.Logger
 	reuseGrace time.Duration
 }
 
-// NewPGStore returns a store with a 10s reuse grace window: a token that was
-// rotated moments ago (e.g. two browser tabs refreshing at once) is rejected
-// but does not revoke the session. Beyond the window, reuse revokes the family.
 func NewPGStore(pool *pgxpool.Pool, log *slog.Logger) *PGStore {
 	return &PGStore{pool: pool, log: log, reuseGrace: 10 * time.Second}
 }
 
-// WithReuseGrace overrides the grace window (0 disables it; used by tests).
 func (s *PGStore) WithReuseGrace(d time.Duration) *PGStore { s.reuseGrace = d; return s }
 
 const uniqueViolation = "23505"
@@ -76,7 +71,7 @@ func (s *PGStore) RotateRefreshToken(ctx context.Context, oldHash []byte, next R
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = tx.Rollback(ctx) }() // no-op after commit
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	var (
 		userID, familyID         string
@@ -95,10 +90,10 @@ func (s *PGStore) RotateRefreshToken(ctx context.Context, oldHash []byte, next R
 	}
 
 	if revoked && recent {
-		return userID, ErrTokenInvalid // concurrent refresh race, not theft
+		return userID, ErrTokenInvalid
 	}
 	if revoked {
-		// A rotated token was presented again: assume theft and end the session.
+
 		if _, err := tx.Exec(ctx,
 			`UPDATE refresh_tokens SET revoked_at = now() WHERE family_id = $1::uuid AND revoked_at IS NULL`, familyID); err != nil {
 			return userID, err
@@ -124,21 +119,19 @@ func (s *PGStore) RotateRefreshToken(ctx context.Context, oldHash []byte, next R
 }
 
 func (s *PGStore) RevokeRefreshToken(ctx context.Context, hash []byte) error {
-	// Logout ends the whole session (family), not just the latest token.
+
 	_, err := s.pool.Exec(ctx,
 		`UPDATE refresh_tokens SET revoked_at = now()
 		  WHERE revoked_at IS NULL AND family_id = (SELECT family_id FROM refresh_tokens WHERE token_hash = $1)`, hash)
 	return err
 }
 
-// RecentLoginFailures counts failed sign-ins for a user since the given time.
 func (s *PGStore) RecentLoginFailures(ctx context.Context, userID string, since time.Time) (int, error) {
 	var n int
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE user_id = $1::uuid AND action = 'login_failed' AND created_at >= $2`, userID, since).Scan(&n)
 	return n, err
 }
 
-// Audit records a security event. Failure to audit is logged, not fatal.
 func (s *PGStore) Audit(ctx context.Context, userID, action string) {
 	var uid any
 	if userID != "" {

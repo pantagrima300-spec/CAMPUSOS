@@ -19,8 +19,6 @@ type CodeItem struct {
 	Feedback     *Feedback      `json:"feedback"`
 }
 
-// LoadCode returns judged "submit" submissions. With an id it returns that one (any verdict, once it is
-// done); otherwise the most recent non-accepted ones since the given time.
 func (s *PGStore) LoadCode(ctx context.Context, uid, id string, since time.Time, limit int) ([]CodeItem, error) {
 	q := `
 SELECT s.id::text, s.problem_id::text, COALESCE(s.problem_title, ''), s.language, s.verdict, s.passed, s.total, s.created_at, COALESCE(p.time_limit_ms, 0)
@@ -100,7 +98,7 @@ SELECT s.id::text, s.problem_id::text, COALESCE(s.problem_title, ''), s.language
 				pr.Close()
 				return nil, err
 			}
-			prior = append([]Prior{p}, prior...) // oldest first
+			prior = append([]Prior{p}, prior...)
 		}
 		pr.Close()
 		if err := pr.Err(); err != nil {

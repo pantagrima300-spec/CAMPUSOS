@@ -1,7 +1,3 @@
--- Phase 2: Academic Command Center. All rows are owned by a student (user_id).
--- Child tables reference subjects through (subject_id, user_id), so the database itself
--- refuses a row that points at another student's subject.
-
 CREATE TABLE subjects (
     id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id           uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -22,7 +18,7 @@ CREATE TABLE timetable_slots (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     subject_id  uuid NOT NULL,
-    day_of_week smallint NOT NULL CHECK (day_of_week BETWEEN 1 AND 7), -- ISO: 1 = Monday
+    day_of_week smallint NOT NULL CHECK (day_of_week BETWEEN 1 AND 7),
     start_time  time NOT NULL,
     end_time    time NOT NULL,
     room        text CHECK (room IS NULL OR char_length(room) <= 60),
@@ -69,8 +65,6 @@ CREATE TABLE exams (
 );
 CREATE INDEX exams_user_start ON exams (user_id, starts_at);
 
--- Self-tracked attendance. One record per subject per day (a known simplification:
--- a double lab counts once). 'cancelled' classes are ignored in percentages.
 CREATE TABLE attendance_records (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,

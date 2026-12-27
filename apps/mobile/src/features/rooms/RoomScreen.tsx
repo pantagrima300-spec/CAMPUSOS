@@ -29,10 +29,9 @@ const STATUS_TEXT = { connecting: "Connecting…", live: "Live", reconnecting: "
 
 function TimerCard({ id, timer, role, closed }: { id: string; timer: Timer; role: Role; closed: boolean }) {
   const styles = useStyles();
-  const [, setTick] = useState(0); // re-render trigger only: the clock is read fresh below
+  const [, setTick] = useState(0);
   const [minutes, setMinutes] = useState("25");
   const act = useSubmit();
-  // The offset is taken when this value arrived, so a wrong phone clock cannot skew the countdown.
   const offset = useMemo(() => clockOffsetMs(timer.server_time, Date.now()), [timer.server_time]);
   useEffect(() => {
     if (timer.status !== "running") return;

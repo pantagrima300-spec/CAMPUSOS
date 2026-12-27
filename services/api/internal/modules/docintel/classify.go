@@ -27,9 +27,6 @@ type Classification struct {
 	Evidence   []Evidence `json:"evidence"`
 }
 
-// rules are visible phrases with integer weights, matched case-insensitively. A phrase counts at most
-// three times so one repeated word cannot decide the type. Weights are our own judgement, tuned by reading
-// examples, not learned.
 var rules = map[string]map[string]int{
 	TypeSyllabus: {
 		"syllabus": 3, "course outcomes": 3, "course objectives": 2, "credits": 2, "l-t-p": 3, "prerequisite": 2,
@@ -47,10 +44,6 @@ var rules = map[string]map[string]int{
 	},
 }
 
-// Classify scores each type by weighted phrase matches. Confidence is the winner's share of all matched
-// weight, scaled down when the winning score is small or the margin over the runner-up is thin:
-// confidence = share x min(1, top/6) x (0.5 + 0.5 x margin). Below a score of 4 the answer is "other".
-// The evidence (phrase, weight, count) is returned so the student can see why.
 func Classify(text string) Classification {
 	low := strings.ToLower(text)
 	if len(low) > 60000 {

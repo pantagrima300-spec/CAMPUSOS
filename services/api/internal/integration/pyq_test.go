@@ -91,14 +91,12 @@ func TestPYQEndToEnd(t *testing.T) {
 	call(401, "GET", Y("/papers"), "", nil)
 	call(401, "GET", Y("/analysis?subject_id="+sub), "", nil)
 
-	// graph nodes the questions can be mapped to (confirmed, because the student made them)
 	node := func(title string) string {
 		return str(call(201, "POST", "/knowledge/nodes", tokA, map[string]any{"subject_id": sub, "kind": "topic", "title": title}), "id")
 	}
 	paths, hashing, trees, heaps := node("Shortest path"), node("Hashing"), node("Binary tree"), node("Heaps")
 	_ = trees
 
-	// --- validation ---
 	paper := func(title string, year int, text string) map[string]any {
 		return map[string]any{"subject_id": sub, "title": title, "exam_year": year, "text": text}
 	}
@@ -109,7 +107,6 @@ func TestPYQEndToEnd(t *testing.T) {
 	call(422, "POST", Y("/papers"), tokA, map[string]any{"subject_id": sub, "title": "x", "exam_year": 2022, "document_id": "11111111-1111-4111-8111-111111111111"})
 	call(400, "POST", Y("/papers"), tokA, map[string]any{"subject_id": sub, "title": "x", "exam_year": 2022, "text": "1. Define x", "bogus": 1})
 
-	// --- ingestion from pasted text and from the student's own document ---
 	p1 := call(201, "POST", Y("/papers"), tokA, paper("End-sem 2021", 2021, pyqPaper2021))
 	pid1 := str(p1["paper"].(map[string]any), "id")
 	qs1 := p1["questions"].([]any)
@@ -135,17 +132,15 @@ func TestPYQEndToEnd(t *testing.T) {
 	if len(p2["questions"].([]any)) != 3 {
 		t.Fatalf("document paper: %v", p2)
 	}
-	// B cannot use A's document
+
 	call(422, "POST", Y("/papers"), tokB, map[string]any{"subject_id": bsub, "title": "x", "exam_year": 2022, "document_id": docID})
 
-	// --- nothing counts until confirmed ---
 	an := call(200, "GET", Y("/analysis?subject_id="+sub), tokA, nil)
 	if o := an["observed"].(map[string]any); o["confirmed"] != 0.0 || o["pending"] != 6.0 || len(o["topics"].([]any)) != 0 {
 		t.Fatalf("unconfirmed questions were counted: %v", o)
 	}
 
-	// --- review: edit, confirm, discard ---
-	hq := qs1[2].(map[string]any) // hashing question
+	hq := qs1[2].(map[string]any)
 	if str(hq, "node_id") != hashing {
 		t.Fatalf("hashing question mapped to %v", hq["node_id"])
 	}
@@ -157,7 +152,7 @@ func TestPYQEndToEnd(t *testing.T) {
 	call(422, "PUT", Y("/questions/"+str(hq, "id")), tokA, map[string]any{"marks": 5, "clear_marks": true})
 	call(422, "PUT", Y("/questions/"+str(hq, "id")), tokA, map[string]any{})
 	call(422, "PUT", Y("/questions/"+str(hq, "id")), tokA, map[string]any{"node_id": "nope"})
-	// student mapping decisions are protected from re-mapping; a foreign node is refused
+
 	call(200, "PUT", Y("/questions/"+str(hq, "id")), tokA, map[string]any{"node_id": heaps})
 	bn := str(call(201, "POST", "/knowledge/nodes", tokB, map[string]any{"subject_id": bsub, "kind": "topic", "title": "Cells"}), "id")
 	call(422, "PUT", Y("/questions/"+str(hq, "id")), tokA, map[string]any{"node_id": bn})
@@ -168,12 +163,11 @@ func TestPYQEndToEnd(t *testing.T) {
 		}
 	}
 	call(200, "PUT", Y("/questions/"+str(hq, "id")), tokA, map[string]any{"node_id": ""})
-	call(204, "DELETE", Y("/questions/"+str(qs1[0].(map[string]any), "id")), tokA, nil) // not a question: discard
+	call(204, "DELETE", Y("/questions/"+str(qs1[0].(map[string]any), "id")), tokA, nil)
 	call(422, "POST", Y("/papers/"+pid1+"/review"), tokA, map[string]any{"action": "explode"})
 	call(200, "POST", Y("/papers/"+pid1+"/review"), tokA, map[string]any{"action": "confirm"})
 	call(200, "POST", Y("/papers/"+pid2+"/review"), tokA, map[string]any{"action": "confirm"})
 
-	// --- analysis: observed vs recommendations ---
 	an = call(200, "GET", Y("/analysis?subject_id="+sub), tokA, nil)
 	o := an["observed"].(map[string]any)
 	if o["confirmed"] != 5.0 || o["pending"] != 0.0 || o["papers"] != 2.0 {
@@ -185,7 +179,7 @@ func TestPYQEndToEnd(t *testing.T) {
 		m := x.(map[string]any)
 		byTitle[str(m, "title")] = m
 	}
-	// both "Shortest path" and "Binary tree" have two questions; only the first spans two years
+
 	if sp := byTitle["Shortest path"]; sp == nil || sp["count"] != 2.0 || sp["years_seen"] != 2.0 {
 		t.Fatalf("shortest path: %v", topics)
 	}
@@ -216,7 +210,6 @@ func TestPYQEndToEnd(t *testing.T) {
 		t.Fatalf("B reads A's subject: %v", o3)
 	}
 
-	// --- similar ---
 	sid := str(set[0].(map[string]any), "id")
 	sim := call(200, "GET", Y("/questions/"+sid+"/similar"), tokA, nil)
 	if len(list(sim)) != 1 {
@@ -224,7 +217,6 @@ func TestPYQEndToEnd(t *testing.T) {
 	}
 	call(404, "GET", Y("/questions/"+sid+"/similar"), tokB, nil)
 
-	// --- isolation ---
 	if n := len(list(call(200, "GET", Y("/papers"), tokB, nil))); n != 0 {
 		t.Fatalf("B sees %d papers", n)
 	}
@@ -239,8 +231,7 @@ func TestPYQEndToEnd(t *testing.T) {
 		t.Fatalf("A papers: %d", n)
 	}
 
-	// --- promote into the bank: the student supplies the answer side ---
-	call(422, "POST", Y("/questions/"+sid+"/promote"), tokA, map[string]any{}) // long question needs a model answer
+	call(422, "POST", Y("/questions/"+sid+"/promote"), tokA, map[string]any{})
 	done := call(201, "POST", Y("/questions/"+sid+"/promote"), tokA, map[string]any{"model_answer": "Greedy relaxation with a priority queue.", "difficulty": 3})
 	bankID := str(done, "question_id")
 	bq := call(200, "GET", "/practice/questions/"+bankID, tokA, nil)
@@ -261,12 +252,11 @@ func TestPYQEndToEnd(t *testing.T) {
 			t.Fatal("promoted question suggested again")
 		}
 	}
-	// unconfirmed questions cannot be promoted
+
 	p3 := call(201, "POST", Y("/papers"), tokA, paper("Mid 2023", 2023, "1. Define a heap. [2]"))
 	call(409, "POST", Y("/questions/"+str(p3["questions"].([]any)[0].(map[string]any), "id")+"/promote"), tokA, map[string]any{"model_answer": "x"})
 	call(200, "POST", Y("/papers/"+str(p3["paper"].(map[string]any), "id")+"/review"), tokA, map[string]any{"action": "discard"})
 
-	// --- deleting a paper keeps promoted bank questions; deleting the bank question detaches ---
 	call(204, "DELETE", Y("/papers/"+pid1), tokA, nil)
 	call(200, "GET", "/practice/questions/"+bankID, tokA, nil)
 	call(404, "GET", Y("/papers/"+pid1), tokA, nil)
@@ -295,7 +285,7 @@ func TestPYQDownMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, string(down)); err != nil {
 		t.Fatal(err)
 	}

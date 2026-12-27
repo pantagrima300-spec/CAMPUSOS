@@ -1,5 +1,3 @@
-// Command adaptive-eval runs the offline, SIMULATED evaluation of the adaptive engine and prints a
-// Markdown report. It reads no database and no user data; the same flags always print the same numbers.
 package main
 
 import (

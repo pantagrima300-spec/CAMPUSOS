@@ -1,4 +1,3 @@
-// Command api runs the CampusOS HTTP API.
 package main
 
 import (
@@ -23,7 +22,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// version is overridden at build time: -ldflags "-X main.version=1.2.3".
 var version = "dev"
 
 func main() {
@@ -113,8 +111,6 @@ func newLogger(cfg config.Config) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(os.Stderr, opts))
 }
 
-// purgeLoop applies the retention rules once a day: security-log rows older than the configured period and
-// refresh tokens that expired more than a week ago. It stops with the process.
 func purgeLoop(ctx context.Context, log *slog.Logger, pool *pgxpool.Pool, keep time.Duration) {
 	run := func() {
 		a, t, err := audit.Purge(ctx, pool, time.Now(), keep, 7*24*time.Hour)

@@ -35,7 +35,7 @@ describe("Your data", () => {
     renderAt("/account");
     await userEvent.click(await screen.findByRole("button", { name: "I want to delete my account" }, T));
     const go = screen.getByRole("button", { name: "Permanently delete my account" });
-    expect(go).toBeDisabled(); // no password yet
+    expect(go).toBeDisabled();
     expect(api.calls.some((c) => c.key === "DELETE /me")).toBe(false);
     await userEvent.type(screen.getByLabelText("Enter your password to confirm"), "correct-password-1");
     await userEvent.click(go);

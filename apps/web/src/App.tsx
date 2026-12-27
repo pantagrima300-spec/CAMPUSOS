@@ -54,7 +54,6 @@ function FullPageMessage({ children }: { children: ReactNode }) {
   );
 }
 
-/** Redirects signed-in users away from login/register. */
 function PublicOnly({ children }: { children: ReactNode }) {
   const { state } = useAuth();
   if (state.status === "loading") return <FullPageMessage>Loading…</FullPageMessage>;
@@ -62,7 +61,6 @@ function PublicOnly({ children }: { children: ReactNode }) {
   return children;
 }
 
-/** Requires a session; supplies the profile to its child. */
 function Protected({ render, requireWorkspace }: { render: (p: NonNullable<ReturnType<typeof useProfileData>["data"]>) => ReactNode; requireWorkspace: boolean }) {
   const { state } = useAuth();
   const profile = useProfileData(state.status === "authenticated");
@@ -77,7 +75,6 @@ function Protected({ render, requireWorkspace }: { render: (p: NonNullable<Retur
       </main>
     );
   if (requireWorkspace && !profile.data.workspace) return <Navigate to="/onboarding" replace />;
-  // Pages that need a workspace live inside the app frame; onboarding stands alone.
   return requireWorkspace ? <AppShell profile={profile.data}>{render(profile.data)}</AppShell> : render(profile.data);
 }
 

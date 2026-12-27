@@ -7,14 +7,9 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/httpx"
 )
 
-// The taxonomy is a curated, static list of common degree programmes and fields of study (using the names
-// in common use in Indian higher education, with the usual international equivalents). It is a convenience
-// for filling in a workspace, not an official register and not exhaustive: every picker also accepts a
-// student's own wording ("Other"). Nothing here implies that any university offers a given programme.
-
 type TaxProgramme struct {
 	Name  string `json:"name"`
-	Group string `json:"group"` // key into Groups; "" means no suggested list, ask the student
+	Group string `json:"group"`
 }
 
 type TaxLevel struct {
@@ -137,8 +132,6 @@ var curatedNames = func() map[string]bool {
 	return m
 }()
 
-// isCurated reports whether name is one of the taxonomy's own names. Those are common reference labels and do
-// not count against a student's cap on custom entries; free-text ("Other") entries do.
 func isCurated(name string) bool {
 	return curatedNames[strings.ToLower(strings.Join(strings.Fields(name), " "))]
 }

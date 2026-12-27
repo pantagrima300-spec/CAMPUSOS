@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Builds a scratch database with synthetic volume, starts the API on it, runs the load tool, then drops everything.
-#   DB_CONTAINER=campusos-db-1 PGPASSWORD=... scripts/loadtest/run.sh [-c 16 -d 30s]
-# Uses only things already on the machine (Go, the dev PostgreSQL container). It never touches the dev or test data.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 . scripts/lib-pg.sh
@@ -11,14 +8,12 @@ db=campusos_load; port=${LOAD_PORT:-8099}; users=${LOAD_USERS:-20}
 pg psql -d postgres -qc "DROP DATABASE IF EXISTS $db WITH (FORCE)" >/dev/null
 pg psql -d postgres -qc "CREATE DATABASE $db" >/dev/null
 if [ -n "${LOAD_EXPLAIN:-}" ]; then
-  # Log the real plan (with timings) of every statement slower than the threshold, via auto_explain.
   pg psql -d postgres -qc "ALTER DATABASE $db SET session_preload_libraries = 'auto_explain'" -c "ALTER DATABASE $db SET auto_explain.log_min_duration = '${LOAD_EXPLAIN}ms'" -c "ALTER DATABASE $db SET auto_explain.log_analyze = on" -c "ALTER DATABASE $db SET auto_explain.log_buffers = on" -c "ALTER DATABASE $db SET auto_explain.log_format = 'text'" >/dev/null
 fi
 trap 'kill $apipid 2>/dev/null || true; pg psql -d postgres -qc "DROP DATABASE IF EXISTS '$db' WITH (FORCE)" >/dev/null 2>&1 || true; rm -f "$bin"' EXIT
 host_port=${LOAD_DB_PORT:-55432}
 export DATABASE_URL="postgres://$PGUSER:$PGPASSWORD@localhost:$host_port/$db?sslmode=disable"
 export JWT_SECRET="load-test-only-$(date +%s)-0123456789abcdef" CAMPUSOS_ENV=test API_HTTP_ADDR=":$port" LOG_LEVEL=error
-# Limits are lifted: this measures the handlers and queries, not the rate limiter.
 export API_RATE_LIMIT_RPS=1000000 API_RATE_LIMIT_BURST=1000000 API_AUTH_RATE_LIMIT_RPS=1000000 API_AUTH_RATE_LIMIT_BURST=1000000
 (cd services/api && go run ./cmd/api -migrate)
 bin=$(mktemp -u).exe

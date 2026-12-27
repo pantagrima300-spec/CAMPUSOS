@@ -34,7 +34,7 @@ func TestPracticeTimedRevisionProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(pool.Close) // registered first so it runs after the user-deleting cleanup below
+	t.Cleanup(pool.Close)
 	if _, err := database.Migrate(ctx, pool, migrations.FS); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,6 @@ func TestPracticeTimedRevisionProgress(t *testing.T) {
 	}
 	q1, q2, q3, q4 := mk("one", "Unit 1"), mk("two", "Unit 1"), mk("three", "Unit 1"), mk("four", "Unit 2")
 
-	// nothing attempted yet: empty but well-formed progress, no revision candidates
 	pr := call(200, "GET", P("/progress"), tokA, nil)
 	if o := pr["overall"].(map[string]any); o["attempts"] != 0.0 || o["accuracy"] != nil || o["needs_revision"] != 0.0 {
 		t.Fatalf("empty progress: %v", o)
@@ -88,9 +87,8 @@ func TestPracticeTimedRevisionProgress(t *testing.T) {
 	}
 	call(400, "GET", P("/progress?subject_id=nope"), tokA, nil)
 	call(401, "GET", P("/progress"), "", nil)
-	call(422, "POST", P("/sessions"), tokA, map[string]any{"needs_revision": true, "count": 5}) // nothing to revise yet
+	call(422, "POST", P("/sessions"), tokA, map[string]any{"needs_revision": true, "count": 5})
 
-	// --- a timed session ---
 	call(422, "POST", P("/sessions"), tokA, map[string]any{"time_limit_minutes": 181, "count": 5})
 	s1 := call(201, "POST", P("/sessions"), tokA, map[string]any{"time_limit_minutes": 10, "count": 4, "order": "random"})
 	sid := str(s1, "id")
@@ -106,7 +104,7 @@ func TestPracticeTimedRevisionProgress(t *testing.T) {
 	answer(201, sid, q1, true)
 	answer(201, sid, q2, false)
 	answer(201, sid, q3, false)
-	// the server clock ends the session: move its start 11 minutes back
+
 	if _, err := pool.Exec(ctx, `UPDATE practice_sessions SET created_at = now() - interval '11 minutes' WHERE id = $1::uuid`, sid); err != nil {
 		t.Fatal(err)
 	}
@@ -115,8 +113,8 @@ func TestPracticeTimedRevisionProgress(t *testing.T) {
 	if ex["expired"] != true {
 		t.Fatalf("expired flag: %v", ex["expired"])
 	}
-	call(200, "POST", P("/sessions/"+sid+"/complete"), tokA, nil) // finishing is always allowed
-	// within the grace period an answer still lands
+	call(200, "POST", P("/sessions/"+sid+"/complete"), tokA, nil)
+
 	s2 := call(201, "POST", P("/sessions"), tokA, map[string]any{"time_limit_minutes": 1, "count": 1, "unit": "Unit 2"})
 	sid2 := str(s2, "id")
 	if _, err := pool.Exec(ctx, `UPDATE practice_sessions SET created_at = now() - interval '62 seconds' WHERE id = $1::uuid`, sid2); err != nil {
@@ -124,7 +122,6 @@ func TestPracticeTimedRevisionProgress(t *testing.T) {
 	}
 	answer(201, sid2, q4, true)
 
-	// --- revise what you last got wrong ---
 	if fx := call(200, "GET", P("/facets"), tokA, nil); fx["needs_revision"] != 2.0 {
 		t.Fatalf("needs_revision facet: %v", fx["needs_revision"])
 	}
@@ -136,7 +133,7 @@ func TestPracticeTimedRevisionProgress(t *testing.T) {
 	if len(ids) != 2 || !ids[q2] || !ids[q3] {
 		t.Fatalf("revision session drew %v", ids)
 	}
-	// getting one right later removes it from the revision pool
+
 	rid := str(rev, "id")
 	answer(201, rid, q2, true)
 	if fx := call(200, "GET", P("/facets"), tokA, nil); fx["needs_revision"] != 1.0 {
@@ -146,7 +143,6 @@ func TestPracticeTimedRevisionProgress(t *testing.T) {
 		t.Fatalf("bank changed: %d", n)
 	}
 
-	// --- progress ---
 	pr = call(200, "GET", P("/progress"), tokA, nil)
 	o := pr["overall"].(map[string]any)
 	if o["attempts"] != 5.0 || o["correct"] != 3.0 || o["accuracy"] != 60.0 || o["questions_attempted"] != 4.0 || o["currently_right"] != 3.0 || o["needs_revision"] != 1.0 || o["avg_seconds"] != 12.0 || o["active_days"] != 1.0 {
@@ -167,7 +163,7 @@ func TestPracticeTimedRevisionProgress(t *testing.T) {
 	if !strings.Contains(str(pr, "statement"), "not a measure of verified knowledge") {
 		t.Fatal("statement missing")
 	}
-	// filtering by subject, and isolation
+
 	if o2 := call(200, "GET", P("/progress?subject_id="+sub), tokA, nil)["overall"].(map[string]any); o2["attempts"] != 5.0 {
 		t.Fatalf("subject filter: %v", o2)
 	}
@@ -203,7 +199,7 @@ func TestTimedSessionsDownMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, string(down)); err != nil {
 		t.Fatal(err)
 	}

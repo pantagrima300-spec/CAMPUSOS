@@ -75,7 +75,6 @@ export const diagnosisFeedbackInputSchema = z
   .refine((v) => v.corrected_category === undefined || v.verdict === "disagree", { message: "Only when you disagree", path: ["corrected_category"] });
 export type DiagnosisFeedbackInput = z.infer<typeof diagnosisFeedbackInputSchema>;
 
-// ---- coding submissions ----
 
 export const CODE_CATEGORIES = ["syntax_error", "runtime_error", "complexity_issue", "output_format", "edge_case_failure", "logic_error", "unclear"] as const;
 export type CodeCategory = (typeof CODE_CATEGORIES)[number];
@@ -133,7 +132,6 @@ export const codePatternReportSchema = z.object({
   note: z.string(),
 });
 
-// ---- follow-up report (observational) ----
 
 export const followupReportSchema = z.object({
   missed_at_least_a_week_ago: z.number(),

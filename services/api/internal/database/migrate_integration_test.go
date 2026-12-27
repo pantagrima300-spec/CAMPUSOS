@@ -11,8 +11,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// Requires a DISPOSABLE PostgreSQL (with pgvector) whose URL is in
-// TEST_DATABASE_URL. It is skipped otherwise. Never point it at real data.
 func TestMigrationsAgainstPostgres(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -33,7 +31,6 @@ func TestMigrationsAgainstPostgres(t *testing.T) {
 		t.Fatalf("second run must be a no-op, applied=%v err=%v", again, err)
 	}
 
-	// A programme must belong to a department of the SAME university.
 	var uniA, uniB, deptA string
 	must := func(err error) {
 		t.Helper()

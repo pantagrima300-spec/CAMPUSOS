@@ -1,6 +1,3 @@
-# Sourced by the nginx entrypoint before it fills in the config template (the .envsh extension makes it source, not run).
-# DNS_RESOLVER=auto (the default) uses the container's own resolver, so the same image works with Docker Compose
-# (127.0.0.11) and on Render. Set DNS_RESOLVER explicitly to override, e.g. on Railway.
 if [ "${DNS_RESOLVER:-auto}" = "auto" ]; then
   ns=$(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf)
   case "$ns" in *:*) ns="[$ns]" ;; esac
@@ -8,7 +5,6 @@ if [ "${DNS_RESOLVER:-auto}" = "auto" ]; then
   echo "15-resolver.envsh: using resolver $DNS_RESOLVER"
 fi
 
-# API_HOSTPORT (host:port, e.g. injected by Render from the API service) wins over API_UPSTREAM.
 if [ -n "${API_HOSTPORT:-}" ]; then
   export API_UPSTREAM="http://$API_HOSTPORT"
   echo "15-resolver.envsh: API upstream $API_UPSTREAM"

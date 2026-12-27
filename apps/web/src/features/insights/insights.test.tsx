@@ -64,7 +64,7 @@ describe("Insights", () => {
     expect(screen.getByText(/nothing to analyse yet/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Add your first practice questions" })).toHaveAttribute("href", "/practice/questions");
     expect(screen.queryByText("Strengths and weaknesses")).not.toBeInTheDocument();
-    expect(screen.getAllByText("n/a").length).toBeGreaterThan(0); // no invented percentages
+    expect(screen.getAllByText("n/a").length).toBeGreaterThan(0);
   });
 
   it("shows levels, sample sizes and the reason for each recommendation", async () => {
@@ -74,7 +74,7 @@ describe("Insights", () => {
     const section = screen.getByRole("heading", { name: "Strengths and weaknesses" }).closest("section")!;
     expect(within(section).getByText(/3 of 10 right \(30%\), likely .*10 questions in your bank/)).toBeInTheDocument();
     expect(within(section).getByText("1 of 2 right (50%). Too few to grade: 5 needed · 6 questions in your bank")).toBeInTheDocument();
-    expect(within(section).getAllByText("Needs work")).toHaveLength(2); // the subject and its weakest skill
+    expect(within(section).getAllByText("Needs work")).toHaveLength(2);
     expect(within(section).getByText("Declining")).toBeInTheDocument();
     expect(within(section).getByText("Review due")).toBeInTheDocument();
     expect(await screen.findByText("No AI provider is configured on this server. Everything above works without it.")).toBeInTheDocument();

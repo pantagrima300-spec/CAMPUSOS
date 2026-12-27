@@ -4,7 +4,6 @@ import { Button, Card, ErrorBanner } from "../../components/ui";
 import { describeError } from "../../lib/forms";
 import { explain, getStatus, keys } from "./api";
 
-/** Optional AI summary of the figures. Off unless the server has a provider and the student has agreed. */
 export function ExplainPanel({ hasData }: { hasData: boolean }) {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: keys.status, queryFn: ({ signal }) => getStatus(signal) });

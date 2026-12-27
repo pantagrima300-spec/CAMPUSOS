@@ -1,4 +1,3 @@
-// Package config loads runtime configuration from environment variables.
 package config
 
 import (
@@ -11,67 +10,58 @@ import (
 	"time"
 )
 
-// Config holds all runtime settings for the API process.
 type Config struct {
-	Env             string // development | test | production
+	Env             string
 	HTTPAddr        string
 	DatabaseURL     string
 	LogLevel        string
-	PwnedCheck      bool   // PWNED_CHECK: refuse breached passwords via the Pwned Passwords range API (sends a 5-character hash prefix to a third party)
-	PwnedURL        string // PWNED_BASE_URL: override for a mirror or test; default https://api.pwnedpasswords.com
-	PDFWorkerPath   string // PDF_WORKER_PATH: isolated PDF parser executable; empty = parse inside the API process
+	PwnedCheck      bool
+	PwnedURL        string
+	PDFWorkerPath   string
 	CORSOrigins     []string
 	ShutdownTimeout time.Duration
 	RateLimitRPS    float64
 	RateLimitBurst  int
-	// Tighter per-IP limit for register/login/refresh/logout.
+
 	AuthRateLimitRPS   float64
 	AuthRateLimitBurst int
 	AutoMigrate        bool
 	JWTSecret          []byte
 	AccessTTL          time.Duration
 	RefreshTTL         time.Duration
-	CookieSecure       bool // Secure flag on the web refresh cookie
-	// AuditRetention is how long security-log rows are kept before the daily purge removes them.
+	CookieSecure       bool
+
 	AuditRetention time.Duration
-	// TrustedProxies are the networks of reverse proxies whose X-Forwarded-For header is believed (TRUSTED_PROXY_CIDRS).
-	// Empty means the connection's own address is the client, which is right when nothing sits in front of the API.
+
 	TrustedProxies []*net.IPNet
 	AI             AIConfig
 	Code           CodeConfig
 }
 
-// CodeConfig configures the Coding Arena. Without RunnerURL the arena can store problems but refuses to run
-// code: nothing is executed in the API process and no result is faked.
 type CodeConfig struct {
 	RunnerURL   string
 	RunnerToken string
-	Workers     int // submissions judged at once
-	MaxQueued   int // queued or running submissions per student
-	DailyLimit  int // submissions and runs per student per rolling 24 hours
+	Workers     int
+	MaxQueued   int
+	DailyLimit  int
 }
 
-// AIConfig configures the optional AI providers. Both are off unless fully configured; the
-// assistant then degrades (keyword search only, no generated answers) instead of faking output.
 type AIConfig struct {
-	// Generation: Anthropic Messages API.
 	APIKey  string
 	BaseURL string
 	Model   string
-	// Embeddings: any OpenAI-compatible /embeddings endpoint. APIKey may be empty for a local server.
+
 	EmbedBaseURL string
 	EmbedModel   string
 	EmbedAPIKey  string
-	DailyLimit   int // questions per student per rolling 24 hours
-	// OCR sends scanned PDFs to the generation provider's vision model. Off unless the operator turns it on
-	// (AI_OCR_ENABLED=true) because it moves students' files to a third party; it also needs AI_API_KEY.
+	DailyLimit   int
+
 	OCREnabled bool
 	OCRModel   string
-	// Cosine similarity below which a vector match is ignored; 0 keeps every nearest neighbour.
+
 	MinSimilarity float64
 }
 
-// Load reads configuration from the process environment and validates it.
 func Load() (Config, error) { return load(os.Getenv) }
 
 func load(get func(string) string) (Config, error) {
@@ -276,8 +266,6 @@ func splitList(s string) []string {
 	return out
 }
 
-// weakSecret returns why a secret looks like a placeholder or a low-entropy value, or "" when it passes. It
-// cannot prove a secret is random; it catches the values people copy from an example file or type by hand.
 func weakSecret(b []byte) string {
 	distinct := map[byte]struct{}{}
 	for _, c := range b {

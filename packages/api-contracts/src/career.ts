@@ -1,10 +1,5 @@
 import { z } from "zod";
 
-/**
- * Career contracts (Phase 9). CampusOS is a tracker: every record here was typed in by the student.
- * Nothing is listed, verified or recommended by CampusOS itself, so every opportunity carries the
- * student's own `source_label` (where they found it).
- */
 
 export const DSA_TOPICS = ["arrays", "strings", "hashing", "two_pointers", "sliding_window", "linked_list", "stack_queue", "recursion", "sorting_searching", "trees", "heaps", "graphs", "dp", "greedy", "bit_manipulation", "math"] as const;
 export type DsaTopic = (typeof DSA_TOPICS)[number];
@@ -41,7 +36,6 @@ export const CHECKLIST_LABELS: Record<ChecklistKey, string> = {
 
 export const DSA_TARGET_PER_TOPIC = 5;
 
-// ---- inputs (mirror the server's validation) ----
 
 const trimmed = (max: number, label: string) => z.string().trim().max(max, `${label} must be at most ${max} characters`);
 export const careerUrlSchema = z
@@ -94,7 +88,6 @@ export type OpportunityInput = z.infer<typeof opportunityInputSchema>;
 export const statusInputSchema = z.object({ status: z.enum(OPP_STATUSES), note: trimmed(500, "Note") });
 export const eventInputSchema = z.object({ kind: z.enum(EVENT_KINDS), at: z.string().min(1, "Choose a date and time"), note: trimmed(500, "Note") });
 
-// ---- responses ----
 
 export const dsaItemSchema = z.object({
   id: z.string(), title: z.string(), topic: z.enum(DSA_TOPICS), difficulty: z.number(), platform: z.string().nullable(), url: z.string().nullable(),
@@ -144,7 +137,6 @@ export const careerOverviewSchema = z.object({
 });
 export type CareerOverview = z.infer<typeof careerOverviewSchema>;
 
-// ---- helpers ----
 
 export function checklistLabel(key: string): string {
   return (CHECKLIST_LABELS as Record<string, string>)[key] ?? key;
@@ -158,7 +150,6 @@ export function daysLeftText(days: number): string {
   if (days === 1) return "tomorrow";
   return `in ${days} days`;
 }
-/** Splits "a, b ,, c" into trimmed non-empty items (for tech and highlights fields). */
 export function splitList(text: string, separator: RegExp = /,/): string[] {
   return text.split(separator).map((s) => s.trim()).filter(Boolean);
 }

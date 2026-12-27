@@ -49,7 +49,6 @@ export function RoomsScreen({ navigation }: NativeStackScreenProps<AppStackParam
       mine.reload();
       go(id);
     });
-    // a wrong code is a 404: say so plainly without revealing whether any room exists
     if (!ok) join.setBanner((b) => (b === "not found" ? "That code did not match an open room. Check it and try again." : b));
   };
 

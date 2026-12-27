@@ -1,9 +1,3 @@
-// Package career is the student's own placement workspace: DSA practice tracking, a project portfolio,
-// an opportunity and application tracker, and a short readiness checklist.
-//
-// Nothing here is supplied, discovered or verified by CampusOS. The server never fetches the URLs it
-// stores (so there is nothing to scrape and nothing to abuse), and every opportunity must say where the
-// student found it.
 package career
 
 import (
@@ -20,14 +14,14 @@ var (
 	MaxDSA       = 1000
 	MaxProjects  = 50
 	MaxOpps      = 500
-	MaxEvents    = 100 // per opportunity
-	DSATarget    = 5   // solved problems per topic that the page treats as "covered well"; a rule of thumb, not a standard
+	MaxEvents    = 100
+	DSATarget    = 5
 	dsaTopics    = []string{"arrays", "strings", "hashing", "two_pointers", "sliding_window", "linked_list", "stack_queue", "recursion", "sorting_searching", "trees", "heaps", "graphs", "dp", "greedy", "bit_manipulation", "math"}
 	dsaStatuses  = []string{"todo", "attempted", "solved", "revisit"}
 	projStatuses = []string{"idea", "building", "shipped"}
 	oppKinds     = []string{"internship", "job", "hackathon", "scholarship", "competition", "other"}
 	oppStatuses  = []string{"saved", "applying", "applied", "interview", "offer", "rejected", "withdrawn", "ignored"}
-	eventKinds   = []string{"online_assessment", "interview", "note"} // what a client may add; status_change is system-made
+	eventKinds   = []string{"online_assessment", "interview", "note"}
 	checklist    = []string{"resume", "github", "linkedin", "aptitude", "cs_fundamentals", "mock_interview", "hr_questions"}
 )
 
@@ -44,7 +38,6 @@ func collapse(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func tooLong(s string, n int) bool { return utf8.RuneCountInString(s) > n }
 
-// cleanURL accepts only plain http(s) links without embedded credentials. It returns "" for no link.
 func cleanURL(raw string) (string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -60,7 +53,6 @@ func cleanURL(raw string) (string, bool) {
 	return u.String(), true
 }
 
-// cleanList trims, collapses and de-duplicates (case-insensitively), dropping blanks.
 func cleanList(in []string) []string {
 	out, seen := []string{}, map[string]bool{}
 	for _, s := range in {
@@ -74,8 +66,6 @@ func cleanList(in []string) []string {
 	}
 	return out
 }
-
-// ---- DSA ----
 
 type DSAItem struct {
 	ID              string     `json:"id"`
@@ -140,8 +130,6 @@ func (v *DSAInput) Validate() map[string]string {
 	return f
 }
 
-// ---- projects ----
-
 type Project struct {
 	ID         string    `json:"id"`
 	Title      string    `json:"title"`
@@ -154,7 +142,7 @@ type Project struct {
 	Highlights []string  `json:"highlights"`
 	Featured   bool      `json:"featured"`
 	StartedOn  *string   `json:"started_on"`
-	Gaps       []string  `json:"gaps"` // what would make this entry stronger, from ProjectGaps
+	Gaps       []string  `json:"gaps"`
 	CreatedAt  time.Time `json:"created_at"`
 }
 
@@ -228,8 +216,6 @@ func (v *ProjectInput) Validate() map[string]string {
 	return f
 }
 
-// ProjectGaps lists, in plain words, what is missing from a portfolio entry. Ideas are exempt: they have
-// nothing to link yet.
 func ProjectGaps(p Project) []string {
 	g := []string{}
 	if p.Status != "idea" && (p.RepoURL == nil || *p.RepoURL == "") {
@@ -246,8 +232,6 @@ func ProjectGaps(p Project) []string {
 	}
 	return g
 }
-
-// ---- opportunities ----
 
 type Event struct {
 	ID       string    `json:"id"`
@@ -269,7 +253,7 @@ type Opportunity struct {
 	Status       string     `json:"status"`
 	AppliedAt    *time.Time `json:"applied_at"`
 	Notes        *string    `json:"notes"`
-	Events       []Event    `json:"events"` // empty in list views
+	Events       []Event    `json:"events"`
 	CreatedAt    time.Time  `json:"created_at"`
 }
 
@@ -281,7 +265,7 @@ type OppInput struct {
 	SourceLabel  string     `json:"source_label"`
 	Location     string     `json:"location"`
 	Deadline     *time.Time `json:"deadline"`
-	Status       string     `json:"status"` // on create only; use the status endpoint afterwards
+	Status       string     `json:"status"`
 	Notes        string     `json:"notes"`
 }
 

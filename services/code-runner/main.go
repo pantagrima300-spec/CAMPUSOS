@@ -1,9 +1,3 @@
-// Command code-runner executes untrusted student code in throwaway Docker containers.
-//
-// It holds no database or storage credentials and knows nothing about problems or test cases: the API
-// sends one program and one input and gets back the output, exit status and measured time.
-// The docker socket is root-equivalent on the host, so run this service on its own machine or VM,
-// bound to a private interface, with a strong RUNNER_TOKEN. See docs/security.md.
 package main
 
 import (

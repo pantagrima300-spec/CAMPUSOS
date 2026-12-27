@@ -2,7 +2,6 @@ import { z } from "zod";
 
 const guid = z.string().uuid();
 
-/** One reason a question was suggested. `points` is its (hand-set) contribution to the ordering score. */
 export const adaptiveReasonSchema = z.object({ code: z.string(), text: z.string(), points: z.number() });
 
 export const adaptiveItemSchema = z.object({

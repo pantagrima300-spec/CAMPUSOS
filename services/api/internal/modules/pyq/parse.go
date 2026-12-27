@@ -9,9 +9,6 @@ import (
 	"unicode/utf8"
 )
 
-// Parsed is one question recognised in a paper's text. The recognition is a set of plain, inspectable
-// heuristics (numbering, marks, option lines, a few verbs); every result is shown to the student as a
-// suggestion to review, never trusted silently.
 type Parsed struct {
 	Label  string
 	Prompt string
@@ -39,9 +36,6 @@ const (
 	MaxPromptRune = 4000
 )
 
-// ParseQuestions splits the text of a paper into questions. Sub-parts such as (a) and (b) stay inside
-// their parent question. A new top-level number is accepted when it follows the previous one or restarts
-// at 1 (a new section); anything else is treated as a continuation of the current question.
 func ParseQuestions(text string) ([]Parsed, error) {
 	text = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\f", "\n").Replace(text)
 	type cur struct {
@@ -113,7 +107,7 @@ func findMarks(s string) *int {
 	if m := marksTail.FindStringSubmatch(s); m != nil {
 		return pick(m)
 	}
-	if m := marksTail.FindStringSubmatch(firstLine(s)); m != nil { // marks printed after the stem, before sub-parts
+	if m := marksTail.FindStringSubmatch(firstLine(s)); m != nil {
 		return pick(m)
 	}
 	all := marksWord.FindAllStringSubmatch(s, -1)
@@ -130,8 +124,6 @@ func firstLine(s string) string {
 	return s
 }
 
-// Classify guesses the question type from its wording and marks. It is a heuristic: the student can
-// change the type, and a guess is labelled as one.
 func Classify(prompt string, marks *int) string {
 	letters := map[string]bool{}
 	for _, l := range strings.Split(prompt, "\n") {
@@ -145,7 +137,7 @@ func Classify(prompt string, marks *int) string {
 	switch {
 	case numericCue.MatchString(prompt) && strings.ContainsAny(prompt, "0123456789"):
 		return "numerical"
-	case conceptCue.MatchString(firstLine(prompt)): // sub-parts such as "(b) why ..." do not decide the type
+	case conceptCue.MatchString(firstLine(prompt)):
 		return "conceptual"
 	case longCue.MatchString(prompt):
 		return "long"
@@ -164,8 +156,6 @@ func Classify(prompt string, marks *int) string {
 	return "short"
 }
 
-// ---- similarity ----
-
 var stop = map[string]bool{
 	"the": true, "and": true, "for": true, "with": true, "that": true, "this": true, "are": true, "what": true, "which": true, "from": true,
 	"its": true, "their": true, "any": true, "all": true, "not": true, "can": true, "has": true, "have": true, "how": true, "marks": true,
@@ -173,7 +163,6 @@ var stop = map[string]bool{
 	"state": true, "discuss": true, "describe": true, "briefly": true, "give": true, "differentiate": true, "between": true, "about": true,
 }
 
-// Tokens lowercases, drops stop-words and marks, and strips a trailing plural "s". Digits are kept.
 func Tokens(s string) []string {
 	var out []string
 	for _, w := range strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
@@ -197,8 +186,6 @@ func isDigits(s string) bool {
 	return s != ""
 }
 
-// Similarity is the Jaccard overlap of the two questions' word sets, 0 to 1. It is a lexical measure:
-// it sees shared words, not shared meaning. Questions with fewer than 3 distinct words score 0.
 func Similarity(a, b string) float64 {
 	return jaccard(set(Tokens(a)), set(Tokens(b)))
 }

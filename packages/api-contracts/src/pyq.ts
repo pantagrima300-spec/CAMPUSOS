@@ -2,10 +2,6 @@ import { z } from "zod";
 import { countBytes } from "./knowledge";
 import { QUESTION_KINDS } from "./practice";
 
-/**
- * Previous-year-paper intelligence (Evolution Phase 2, slice B). Papers are supplied by the student;
- * everything reported is what was OBSERVED in those papers. Nothing here is official or predictive.
- */
 
 export const PYQ_MAX_TEXT_BYTES = 120 * 1024;
 
@@ -70,7 +66,6 @@ export const pyqEditSchema = z.object({
   clear_marks: z.boolean().optional(),
   kind: z.enum(QUESTION_KINDS).optional(),
   status: z.enum(["suggested", "confirmed"]).optional(),
-  /** "" clears the mapping; an id is the student's own choice. */
   node_id: z.string().optional(),
 });
 export type PyqEdit = z.infer<typeof pyqEditSchema>;
@@ -144,7 +139,6 @@ export const pyqPromoteInputSchema = z
 export type PyqPromoteInput = z.infer<typeof pyqPromoteInputSchema>;
 export const pyqPromotedSchema = z.object({ question_id: z.string() });
 
-/** Whole-number share of a topic among the questions mapped to some topic, or null when none are. */
 export function topicShare(topic: Pick<PyqTopic, "count">, mapped: number): number | null {
   return mapped === 0 ? null : Math.round((topic.count / mapped) * 100);
 }

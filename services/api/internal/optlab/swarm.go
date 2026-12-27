@@ -6,17 +6,11 @@ import (
 	"sort"
 )
 
-// ---- particle swarm optimisation ----
-
-// PSO is the global-best particle swarm of Kennedy and Eberhart (1995) with the inertia-weight form of Shi
-// and Eberhart (1998) and the Clerc-Kennedy constriction-derived constants (w 0.7298, c1 = c2 = 1.49618).
-// Velocities are clamped to MaxVel of the 0-1 range; a particle that leaves the range is put on the
-// boundary with its velocity on that axis zeroed. Defaults are standard values, not tuned.
 type PSO struct {
-	Swarm  int     // default 30
-	W      float64 // inertia, default 0.7298
-	C1, C2 float64 // cognitive and social, default 1.49618
-	MaxVel float64 // default 0.2
+	Swarm  int
+	W      float64
+	C1, C2 float64
+	MaxVel float64
 }
 
 func (PSO) Name() string { return "pso" }
@@ -84,14 +78,7 @@ func (s PSO) run(e *evaluator, dim int, rng *rand.Rand) {
 	}
 }
 
-// ---- grey wolf optimiser ----
-
-// GWO is the Grey Wolf Optimizer of Mirjalili, Mirjalili and Lewis (2014, Advances in Engineering Software
-// 69:46-61): the three best wolves (alpha, beta, delta) guide the pack; every wolf moves to the mean of three
-// positions X_k = leader_k - A * |C * leader_k - X| with A = 2a*r1 - a, C = 2*r2 and a falling linearly from 2
-// to 0 over the budget. Positions are clamped to the 0-1 range. This is the original algorithm only; no
-// modified variant is implemented (its formulation could not be verified).
-type GWO struct{ Pack int } // default 30
+type GWO struct{ Pack int }
 
 func (GWO) Name() string { return "gwo" }
 
@@ -115,7 +102,7 @@ func (g GWO) run(e *evaluator, dim int, rng *rand.Rand) {
 			idx[i] = i
 		}
 		sort.SliceStable(idx, func(a, c int) bool { return f[idx[a]] > f[idx[c]] })
-		// copy the leaders: the pack is moved in place below
+
 		var lead [3][]float64
 		for k := 0; k < 3; k++ {
 			lead[k] = append([]float64(nil), x[idx[min(k, len(idx)-1)]]...)

@@ -107,12 +107,11 @@ VALUES ($1::uuid, $2::uuid, 'Sum of numbers', 'submit', 'python', 'print(1)', 'd
 	call(404, "GET", "/diagnosis/coding/"+edge, tokB, nil)
 	call(404, "PUT", "/diagnosis/coding/"+edge+"/feedback", tokB, map[string]any{"verdict": "agree"})
 	call(404, "GET", "/diagnosis/coding/not-a-uuid", tokA, nil)
-	call(404, "GET", "/diagnosis/coding/"+run, tokA, nil) // "run" submissions are not judged
+	call(404, "GET", "/diagnosis/coding/"+run, tokA, nil)
 	if r := call(200, "GET", "/diagnosis/coding/recent", tokB, nil); len(objs(r, "items")) != 0 {
 		t.Fatalf("B sees A's submissions: %v", r)
 	}
 
-	// The third NameError in a row: the repeat is noted, and the line number comes from the traceback.
 	r := call(200, "GET", "/diagnosis/coding/"+crash2, tokA, nil)
 	sub, _ := r["submission"].(map[string]any)
 	d, _ := sub["diagnosis"].(map[string]any)
@@ -123,7 +122,6 @@ VALUES ($1::uuid, $2::uuid, 'Sum of numbers', 'submit', 'python', 'print(1)', 'd
 		t.Fatalf("evidence: %s", ev)
 	}
 
-	// Progressive hints: levels 1 and 2 never carry a test; level 3 carries the student's own failing test.
 	hint := func(sid string, lvl int) map[string]any {
 		r := call(200, "GET", fmt.Sprintf("/diagnosis/coding/%s?hint=%d", sid, lvl), tokA, nil)
 		h, _ := r["hint"].(map[string]any)
@@ -150,7 +148,6 @@ VALUES ($1::uuid, $2::uuid, 'Sum of numbers', 'submit', 'python', 'print(1)', 'd
 		t.Fatalf("accepted submission diagnosed: %v", s)
 	}
 
-	// Feedback.
 	call(409, "PUT", "/diagnosis/coding/"+ok+"/feedback", tokA, map[string]any{"verdict": "agree"})
 	call(422, "PUT", "/diagnosis/coding/"+edge+"/feedback", tokA, map[string]any{"verdict": "agree", "corrected_category": "logic_error"})
 	call(422, "PUT", "/diagnosis/coding/"+edge+"/feedback", tokA, map[string]any{"verdict": "disagree", "corrected_category": "careless_slip"})
@@ -160,7 +157,6 @@ VALUES ($1::uuid, $2::uuid, 'Sum of numbers', 'submit', 'python', 'print(1)', 'd
 		t.Fatalf("feedback: %v", sub["feedback"])
 	}
 
-	// Recent excludes accepted and run submissions; patterns respect the minimum.
 	if items := objs(call(200, "GET", "/diagnosis/coding/recent", tokA, nil), "items"); len(items) != 4 {
 		t.Fatalf("recent: %d", len(items))
 	}
@@ -172,7 +168,7 @@ VALUES ($1::uuid, $2::uuid, 'Sum of numbers', 'submit', 'python', 'print(1)', 'd
 	if rep := objs(p, "problems_failed_repeatedly"); len(rep) != 1 || rep[0]["failures"].(float64) != 4 {
 		t.Fatalf("repeated problems: %v", rep)
 	}
-	// Deleting the submission removes its feedback.
+
 	if _, err := pool.Exec(ctx, `DELETE FROM coding_submissions WHERE id = $1::uuid`, edge); err != nil {
 		t.Fatal(err)
 	}

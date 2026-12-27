@@ -1,4 +1,3 @@
-// Package server wires middleware and module routes into one http.Handler.
 package server
 
 import (
@@ -31,35 +30,32 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/rooms"
 )
 
-// Modules are the feature handlers mounted by the router.
 type Modules struct {
 	Health       *health.Handler
 	Auth         *auth.Handler
 	Catalog      *catalog.Handler
 	Profile      *profile.Handler
-	Assistant    *assistant.Handler    // optional in tests
-	Planner      *planner.Handler      // optional in tests; nil means the routes are not mounted
-	Practice     *practice.Handler     // optional in tests
-	Coding       *coding.Handler       // optional in tests
-	Insights     *insights.Handler     // optional in tests
-	Career       *career.Handler       // optional in tests
-	Knowledge    *knowledge.Handler    // optional in tests
-	PYQ          *pyq.Handler          // optional in tests
-	Adaptive     *adaptive.Handler     // optional in tests
-	Optimisation *optimisation.Handler // optional in tests
-	Diagnosis    *diagnosis.Handler    // optional in tests
-	Learning     *learning.Handler     // optional in tests
-	DocIntel     *docintel.Handler     // optional in tests
-	Academics    *academics.Handler    // optional in tests; nil means the routes are not mounted
-	Rooms        *rooms.Handler        // optional in tests; nil means the routes are not mounted
+	Assistant    *assistant.Handler
+	Planner      *planner.Handler
+	Practice     *practice.Handler
+	Coding       *coding.Handler
+	Insights     *insights.Handler
+	Career       *career.Handler
+	Knowledge    *knowledge.Handler
+	PYQ          *pyq.Handler
+	Adaptive     *adaptive.Handler
+	Optimisation *optimisation.Handler
+	Diagnosis    *diagnosis.Handler
+	Learning     *learning.Handler
+	DocIntel     *docintel.Handler
+	Academics    *academics.Handler
+	Rooms        *rooms.Handler
 }
 
-// NewRouter builds the API router. Each feature module owns its own sub-router
-// under /api/v1; protected modules are mounted behind auth.RequireAuth.
 func NewRouter(cfg config.Config, log *slog.Logger, m Modules) http.Handler {
 	r := chi.NewRouter()
 	r.Use(
-		middleware.ClientIP(cfg.TrustedProxies), // first, so the logger and both rate limiters see the real client
+		middleware.ClientIP(cfg.TrustedProxies),
 		middleware.WithRequestID,
 		middleware.Recoverer(log),
 		middleware.Logger(log),
@@ -74,11 +70,10 @@ func NewRouter(cfg config.Config, log *slog.Logger, m Modules) http.Handler {
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.Get("/health", m.Health.Ready)
-		r.Mount("/auth", m.Auth.Routes(middleware.RateLimit(cfg.AuthRateLimitRPS, cfg.AuthRateLimitBurst))) // tighter than global: slows password guessing
+		r.Mount("/auth", m.Auth.Routes(middleware.RateLimit(cfg.AuthRateLimitRPS, cfg.AuthRateLimitBurst)))
 
 		if m.Rooms != nil {
-			// The WebSocket cannot send an Authorization header; it authenticates with a one-time
-			// ticket issued by the authenticated POST /rooms/{id}/ticket.
+
 			r.Get("/rooms/{id}/events", m.Rooms.Events)
 		}
 
@@ -142,7 +137,7 @@ func NewRouter(cfg config.Config, log *slog.Logger, m Modules) http.Handler {
 		httpx.WriteError(w, &httpx.Error{Status: 405, Code: "method_not_allowed", Message: "method not allowed"})
 	})
 	if m.Assistant != nil {
-		// Confirmed assistant actions run through this same router, as the student, so every check applies.
+
 		m.Assistant.SetDispatcher(r)
 	}
 	return r

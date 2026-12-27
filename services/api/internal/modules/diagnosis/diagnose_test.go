@@ -46,7 +46,7 @@ func TestCalculationRules(t *testing.T) {
 			t.Errorf("%s: strength %v want %v", c.name, h.Strength, c.str)
 		}
 	}
-	// Only numerical questions can be calculation errors.
+
 	f := num3(-12.5, 12.5, 0.01)
 	f.Kind = "mcq"
 	if calculation(f) != nil {
@@ -111,14 +111,14 @@ func TestSlipRules(t *testing.T) {
 }
 
 func TestRankingAndUnclear(t *testing.T) {
-	// Sign flip (medium) beats a weak topic signal.
+
 	f := num3(-5, 5, 0.01)
 	f.TopicAttempts, f.TopicCorrect = 5, 1
 	d := Diagnose(f)
 	if d.Primary != CatCalculation || d.Label != "likely" || len(d.Hypotheses) != 2 {
 		t.Fatalf("%+v", d)
 	}
-	// Equal strength: fixed order, calculation before prerequisite before conceptual.
+
 	g := num3(-5, 5, 0.01)
 	g.WeakPrereqs = []Prereq{{Title: "x", Attempts: 4, Correct: 0}}
 	g.Kind = "numerical"
@@ -157,9 +157,6 @@ func TestBuildPatternsMinimumObservations(t *testing.T) {
 	}
 }
 
-// TestInjectedCauses checks only that the rules recover causes that were injected following the rules'
-// own definitions, and how often they fire on random wrong answers. It cannot say whether the rules match
-// real students' reasons: that needs the feedback the API collects.
 func TestInjectedCauses(t *testing.T) {
 	rng := rand.New(rand.NewSource(7))
 	const n = 2000
@@ -186,7 +183,7 @@ func TestInjectedCauses(t *testing.T) {
 	if total < n-5 {
 		t.Fatalf("injected causes missed: %v of %d", hit, n)
 	}
-	// Random wrong numerical answers (log-uniform over 4 orders of magnitude, no history) should seldom trigger a calculation hypothesis.
+
 	fired := 0
 	for i := 0; i < n; i++ {
 		ans := 1 + rng.Float64()*99

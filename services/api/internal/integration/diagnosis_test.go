@@ -129,7 +129,6 @@ func TestErrorDiagnosis(t *testing.T) {
 		t.Fatalf("B sees A's attempts: %v", r)
 	}
 
-	// Sign flip plus a weak prerequisite: calculation ranks first, prerequisite stays as an alternative.
 	r := call(200, "GET", "/diagnosis/attempts/"+calc, tokA, nil)
 	a, _ := r["attempt"].(map[string]any)
 	d, _ := a["diagnosis"].(map[string]any)
@@ -153,24 +152,22 @@ func TestErrorDiagnosis(t *testing.T) {
 		}
 	}
 
-	// A short answer on the same topic: the weak prerequisite is the leading hypothesis.
 	d, _ = call(200, "GET", "/diagnosis/attempts/"+prereq, tokA, nil)["attempt"].(map[string]any)
 	if dd, _ := d["diagnosis"].(map[string]any); str(dd, "primary") != "missing_prerequisite" {
 		t.Fatalf("prereq diagnosis: %v", dd)
 	}
-	// The repeated miss on qa1 gets a history-based hypothesis, never a certain one.
+
 	d, _ = call(200, "GET", "/diagnosis/attempts/"+wrongQA1Again, tokA, nil)["attempt"].(map[string]any)
 	if dd, _ := d["diagnosis"].(map[string]any); str(dd, "label") == "certain" || str(dd, "primary") == "" {
 		t.Fatalf("repeat diagnosis: %v", dd)
 	}
-	// A correct answer has no diagnosis, no recommendations, and cannot receive feedback.
+
 	r = call(200, "GET", "/diagnosis/attempts/"+right, tokA, nil)
 	if a, _ := r["attempt"].(map[string]any); a["diagnosis"] != nil || len(objs(r, "practice")) != 0 {
 		t.Fatalf("correct attempt diagnosed: %v", r)
 	}
 	call(409, "PUT", "/diagnosis/attempts/"+right+"/feedback", tokA, map[string]any{"verdict": "agree"})
 
-	// Feedback: validation, store, change, and it shows up on the attempt.
 	call(422, "PUT", "/diagnosis/attempts/"+calc+"/feedback", tokA, map[string]any{"verdict": "maybe"})
 	call(422, "PUT", "/diagnosis/attempts/"+calc+"/feedback", tokA, map[string]any{"verdict": "agree", "corrected_category": "careless_slip"})
 	call(422, "PUT", "/diagnosis/attempts/"+calc+"/feedback", tokA, map[string]any{"verdict": "disagree", "corrected_category": "telepathy"})
@@ -188,7 +185,6 @@ func TestErrorDiagnosis(t *testing.T) {
 		t.Fatalf("feedback rows: %d %v", n, err)
 	}
 
-	// Recent and patterns.
 	rec := objs(call(200, "GET", "/diagnosis/recent", tokA, nil), "items")
 	if len(rec) != 6 {
 		t.Fatalf("recent wrong attempts: %d", len(rec))
@@ -202,7 +198,7 @@ func TestErrorDiagnosis(t *testing.T) {
 			t.Fatalf("a category below the minimum was reported: %v", cc)
 		}
 	}
-	// Follow-up report: nothing is old enough yet, then ten old misses that were each answered right later.
+
 	call(401, "GET", "/diagnosis/followup", "", nil)
 	if f := call(200, "GET", "/diagnosis/followup", tokA, nil); f["enough_data"] != false || f["missed_at_least_a_week_ago"].(float64) != 0 {
 		t.Fatalf("followup before data: %v", f)
@@ -225,7 +221,7 @@ func TestErrorDiagnosis(t *testing.T) {
 	if fb := call(200, "GET", "/diagnosis/followup", tokB, nil); fb["answered_again_later"].(float64) != 0 || fb["enough_data"] != false {
 		t.Fatalf("B sees A's follow-ups: %v", fb)
 	}
-	// Deleting the attempt's owner data cascades the feedback.
+
 	if _, err := pool.Exec(ctx, `DELETE FROM question_attempts WHERE id = $1::uuid`, calc); err != nil {
 		t.Fatal(err)
 	}

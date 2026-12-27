@@ -1,5 +1,3 @@
-// Package coding is the Coding Arena: a student's own problems and test cases, a queue of submissions, and
-// the judge worker. Student code is never executed here; the worker sends it to the isolated code-runner.
 package coding
 
 import (
@@ -22,11 +20,10 @@ var (
 	MaxSourceBytes  = 16000
 	MaxStdinChars   = 20000
 	languages       = map[string]string{"python": "Python 3", "javascript": "JavaScript (Node.js)"}
-	DefaultRunLimit = 5000 // ms for a free run
+	DefaultRunLimit = 5000
 	DefaultRunMem   = 128
 )
 
-// Verdicts.
 const (
 	VAccepted      = "accepted"
 	VWrongAnswer   = "wrong_answer"
@@ -38,8 +35,6 @@ const (
 	VRan           = "ran"
 	VSkipped       = "skipped"
 )
-
-// ---- types ----
 
 type Test struct {
 	ID             string `json:"id"`
@@ -63,7 +58,7 @@ type Problem struct {
 	TestCount   int       `json:"test_count"`
 	Attempts    int       `json:"attempts"`
 	Solved      bool      `json:"solved"`
-	Tests       []Test    `json:"tests"` // empty in the list view
+	Tests       []Test    `json:"tests"`
 	CreatedAt   time.Time `json:"created_at"`
 }
 
@@ -103,7 +98,7 @@ type Submission struct {
 	ProblemID    *string    `json:"problem_id"`
 	ProblemTitle *string    `json:"problem_title"`
 	Language     string     `json:"language"`
-	Source       string     `json:"source"` // empty in list views
+	Source       string     `json:"source"`
 	Stdin        string     `json:"stdin"`
 	Status       string     `json:"status"`
 	Verdict      *string    `json:"verdict"`
@@ -127,7 +122,6 @@ type Status struct {
 	Languages []Language `json:"languages"`
 }
 
-// NewSubmission is what a handler hands the store.
 type NewSubmission struct {
 	Kind      string
 	ProblemID string
@@ -136,7 +130,6 @@ type NewSubmission struct {
 	Stdin     string
 }
 
-// Job is a claimed submission with everything the worker needs.
 type Job struct {
 	ID          string
 	UserID      string
@@ -149,7 +142,6 @@ type Job struct {
 	Tests       []Test
 }
 
-// Final is a finished judgement.
 type Final struct {
 	Verdict   string
 	Passed    int
@@ -171,14 +163,11 @@ type Store interface {
 	GetSubmission(ctx context.Context, uid, id string) (Submission, error)
 	DeleteSubmission(ctx context.Context, uid, id string) error
 
-	// Worker side. These are not scoped to a student: they act on whatever is queued.
 	Claim(ctx context.Context) (*Job, error)
 	Heartbeat(ctx context.Context, id string) error
 	Release(ctx context.Context, id string) error
 	Finish(ctx context.Context, job *Job, f Final) error
 }
-
-// ---- validation ----
 
 func collapse(s string) string { return strings.Join(strings.Fields(s), " ") }
 
@@ -270,10 +259,6 @@ func (in RunInput) Validate() map[string]string {
 	return f
 }
 
-// ---- judging helpers ----
-
-// Equivalent reports whether a program's output matches the expected output. Line endings are normalised and
-// trailing spaces on each line and trailing blank lines are ignored; everything else must match exactly.
 func Equivalent(expected, got string) bool { return canon(expected) == canon(got) }
 
 func canon(s string) string {
@@ -287,7 +272,6 @@ func canon(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// clip shortens text for storage and display, on a rune boundary.
 func clip(s string, max int) string {
 	if len(s) <= max {
 		return s

@@ -20,8 +20,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// scratchDB creates an empty database next to the test database and returns a pool on it. Running the
-// round trip on a scratch database keeps it from disturbing the data other tests use.
 func scratchDB(t *testing.T, ctx context.Context, baseURL string) *pgxpool.Pool {
 	t.Helper()
 	admin, err := database.Connect(ctx, baseURL)
@@ -52,7 +50,6 @@ func scratchDB(t *testing.T, ctx context.Context, baseURL string) *pgxpool.Pool 
 	return pool
 }
 
-// upTo returns the embedded migrations with version <= max.
 func upTo(t *testing.T, max string) fs.FS {
 	t.Helper()
 	out := fstest.MapFS{}
@@ -69,7 +66,6 @@ func upTo(t *testing.T, max string) fs.FS {
 	return out
 }
 
-// schemaSnapshot describes the public schema as sorted text lines: columns, constraints, indexes, functions.
 func schemaSnapshot(t *testing.T, ctx context.Context, pool *pgxpool.Pool) []string {
 	t.Helper()
 	var lines []string
@@ -125,10 +121,6 @@ func diffLines(a, b []string) (onlyA, onlyB []string) {
 	return
 }
 
-// TestMigrationRoundTrip proves the manual down scripts really undo their migrations: migrate to the latest,
-// apply every down script newest-first, and require the schema to equal one built from migrations 0001-0011
-// only (0001-0011 are forward-only by design). Then re-apply every migration and require the schema to equal
-// the original. It compares structure, not data: a down script that drops a column loses that column's data.
 func TestMigrationRoundTrip(t *testing.T) {
 	baseURL := os.Getenv("TEST_DATABASE_URL")
 	if baseURL == "" {
@@ -136,7 +128,6 @@ func TestMigrationRoundTrip(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	// Reference: the schema forward-only migrations produce on their own.
 	refPool := scratchDB(t, ctx, baseURL)
 	if _, err := database.Migrate(ctx, refPool, upTo(t, "0011")); err != nil {
 		t.Fatal(err)
@@ -157,7 +148,7 @@ func TestMigrationRoundTrip(t *testing.T) {
 		t.Fatalf("no down scripts found: %v", err)
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(downs)))
-	// Every migration after 0011 must have a down script, so a new migration cannot ship without one.
+
 	ups, _ := fs.Glob(migrations.FS, "*.up.sql")
 	have := map[string]bool{}
 	for _, d := range downs {

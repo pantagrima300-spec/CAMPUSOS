@@ -1,8 +1,6 @@
 import { type Source } from "@campusos/api-contracts";
 import { Pressable, Text, View } from "react-native";
 import { makeStyles, radius, spacing } from "../../theme";
-
-/** Collapsible source excerpts. `open` is controlled so a tapped [n] in an answer can expand its source. */
 export function SourceList({ sources, open, onToggle }: { sources: Source[]; open: Record<number, boolean>; onToggle: (ref: number) => void }) {
   const styles = useStyles();
   return (

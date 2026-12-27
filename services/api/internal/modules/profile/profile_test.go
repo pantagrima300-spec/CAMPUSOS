@@ -93,7 +93,7 @@ func TestPutWorkspaceMismatchedReferencesIs422(t *testing.T) {
 }
 
 func TestPutWorkspaceRejectsUnknownFields(t *testing.T) {
-	// A client must not be able to smuggle a user_id to write another user's workspace.
+
 	rec := call(&fake{}, http.MethodPut, "/workspace", `{"user_id":"someone-else","university_id":"`+uni+`","semester":4,"academic_year":"2025-26"}`)
 	if rec.Code != 400 {
 		t.Fatalf("got %d", rec.Code)

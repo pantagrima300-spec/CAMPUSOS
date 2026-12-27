@@ -1,9 +1,3 @@
-// Package optlab is the Optimisation Research Lab: one study-scheduling problem, one set of hard
-// constraints and one objective, shared by every algorithm so that comparisons are like for like.
-//
-// Nothing here touches the database or any real student's data. Problems are either generated (generate.go,
-// seeded and reproducible) or built by a caller. Hard constraints are enforced by construction in the
-// decoder AND re-checked by an independent validator, so "feasible" is measured, not assumed.
 package optlab
 
 import (
@@ -13,18 +7,16 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/planner"
 )
 
-// Task is one block of study work.
 type Task struct {
 	ID         string
-	Subject    string  // used for context switching
-	Minutes    int     // total work, at least planner.MinChunk
-	Priority   float64 // relative importance, > 0
-	Difficulty int     // 1-5; enters the problem through Priority (see generate.go), not the objective
-	DueDay     int     // index into Days; -1 = no deadline
-	RevisionOf string  // ID of the task this revises; "" otherwise
+	Subject    string
+	Minutes    int
+	Priority   float64
+	Difficulty int
+	DueDay     int
+	RevisionOf string
 }
 
-// Weights set the soft objectives. They are normalised to sum to 1 when used.
 type Weights struct {
 	Coverage   float64 `json:"coverage"`
 	Deadline   float64 `json:"deadline"`
@@ -40,8 +32,6 @@ func (w Weights) sum() float64 {
 	return w.Coverage + w.Deadline + w.Balance + w.Switching + w.Preference + w.Revision
 }
 
-// WeightPresets are alternative objective weightings used to check how much a conclusion depends on the
-// default, which is our own judgement.
 var WeightPresets = map[string]Weights{
 	"default":        DefaultWeights,
 	"coverage_first": {Coverage: 0.6, Deadline: 0.15, Balance: 0.1, Switching: 0.05, Preference: 0.05, Revision: 0.05},
@@ -49,22 +39,20 @@ var WeightPresets = map[string]Weights{
 	"equal":          {Coverage: 1, Deadline: 1, Balance: 1, Switching: 1, Preference: 1, Revision: 1},
 }
 
-// Problem is a complete scheduling instance.
 type Problem struct {
 	Days      []planner.Day
 	Tasks     []Task
 	Settings  planner.Settings
-	Preferred []planner.Interval // preferred study periods (minutes since midnight), applied to every day
+	Preferred []planner.Interval
 	W         Weights
 
-	units []unit // derived, see prepare
+	units []unit
 	free  [][]planner.Interval
 	idx   map[string]int
 }
 
 type unit struct{ task, minutes int }
 
-// Check validates the instance itself, before any algorithm sees it.
 func (p *Problem) Check() error {
 	if len(p.Days) == 0 || len(p.Tasks) == 0 {
 		return errors.New("a problem needs at least one day and one task")
@@ -97,7 +85,6 @@ func (p *Problem) Check() error {
 	return nil
 }
 
-// prepare derives the session units and free intervals once.
 func (p *Problem) prepare() {
 	if p.units != nil {
 		return
@@ -117,16 +104,13 @@ func (p *Problem) prepare() {
 	}
 }
 
-// Dim is the length of a search vector: one ordering key and one day-preference key per session unit.
 func (p *Problem) Dim() int {
 	p.prepare()
 	return 2 * len(p.units)
 }
 
-// Session is one placed block of study.
 type Session struct{ Task, Day, Start, End int }
 
 func (s Session) Minutes() int { return s.End - s.Start }
 
-// Schedule is a set of sessions; minutes of a task that are not placed are simply absent.
 type Schedule struct{ Sessions []Session }

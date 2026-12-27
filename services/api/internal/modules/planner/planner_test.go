@@ -25,7 +25,7 @@ func TestUrgencyShape(t *testing.T) {
 		hours, want float64
 		horizon     int
 	}{
-		{-100, 100, 14}, // overdue
+		{-100, 100, 14},
 		{0, 100, 14},
 		{24, 100, 14},
 		{14 * 24, 0, 14},
@@ -37,7 +37,7 @@ func TestUrgencyShape(t *testing.T) {
 			t.Errorf("urgency(%v, %d) = %v, want %v", c.hours, c.horizon, got, c.want)
 		}
 	}
-	// monotonic: later is never more urgent
+
 	prev := 101.0
 	for h := 0.0; h < 800; h += 7 {
 		u := urgency(h, 14)
@@ -49,18 +49,17 @@ func TestUrgencyShape(t *testing.T) {
 }
 
 func TestScoreComponents(t *testing.T) {
-	studied := time.Date(2026, 2, 23, 0, 0, 0, 0, time.UTC) // 14 days before now
-	// Everything at maximum: due today, exam tomorrow, hardest, in progress and untouched for 14 days.
+	studied := time.Date(2026, 2, 23, 0, 0, 0, 0, time.UTC)
+
 	max := Score(ScoreInput{Difficulty: 5, Status: "in_progress", LastStudiedOn: &studied, NextDueHours: f64(5), NextExamHours: f64(20)}, now, DefaultWeights)
 	if max.Deadline != 100 || max.Exam != 100 || max.Difficulty != 100 || max.Incompletion != 50 || max.Revision != 100 {
 		t.Fatalf("components: %+v", max)
 	}
-	// 0.30*100 + 0.25*100 + 0.20*100 + 0.15*50 + 0.10*100 = 92.5
+
 	if max.Score != 92.5 {
 		t.Fatalf("score = %v, want 92.5", max.Score)
 	}
 
-	// Nothing urgent: easiest not-started topic with no assignment or exam: only incompletion counts.
 	calm := Score(ScoreInput{Difficulty: 1, Status: "not_started"}, now, DefaultWeights)
 	if calm.Score != 15 {
 		t.Fatalf("calm score = %v, want 15 (0.15 * 100)", calm.Score)
@@ -89,7 +88,7 @@ func TestScoreOrdersSensibly(t *testing.T) {
 	if Score(overdue, now, DefaultWeights).Deadline != 100 {
 		t.Error("overdue work is maximally urgent")
 	}
-	// Revision only matters for in-progress topics, and never leaves 0-100.
+
 	long := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	r := Score(ScoreInput{Difficulty: 3, Status: "in_progress", LastStudiedOn: &long}, now, DefaultWeights)
 	if r.Revision != 100 || r.Score > 100 {
@@ -114,14 +113,12 @@ func TestScoreStaysInRange(t *testing.T) {
 	}
 }
 
-// ---- scheduler ----
-
 func day(date string, windows, blocked []Interval) Day {
 	return Day{Date: date, Windows: windows, Blocked: blocked}
 }
 
 func TestScheduleRespectsPriorityClassesAndBreaks(t *testing.T) {
-	days := []Day{day("2026-03-09", []Interval{{9 * 60, 12 * 60}}, []Interval{{10 * 60, 11 * 60}})} // class 10-11
+	days := []Day{day("2026-03-09", []Interval{{9 * 60, 12 * 60}}, []Interval{{10 * 60, 11 * 60}})}
 	res := Schedule(days, []Job{
 		{TopicID: "low", Priority: 10, RemainingMinutes: 30},
 		{TopicID: "high", Priority: 90, RemainingMinutes: 50},
@@ -132,7 +129,7 @@ func TestScheduleRespectsPriorityClassesAndBreaks(t *testing.T) {
 	if len(res.Placed) != 2 || res.Placed[0].TopicID != "high" {
 		t.Fatalf("higher priority must be placed first: %+v", res.Placed)
 	}
-	// high takes 09:00-09:50; the 10-minute break leaves 09:50-10:00 unusable; low goes after the class at 11:00.
+
 	if res.Placed[0].Start != 540 || res.Placed[0].End != 590 || res.Placed[1].Start != 660 {
 		t.Fatalf("placement: %+v", res.Placed)
 	}
@@ -216,7 +213,6 @@ func TestScheduleIsDeterministic(t *testing.T) {
 	}
 }
 
-// Property test: for random inputs, every hard constraint holds and no work is lost.
 func TestScheduleInvariantsOnRandomInputs(t *testing.T) {
 	rng := rand.New(rand.NewSource(42))
 	for iter := 0; iter < 400; iter++ {
@@ -252,7 +248,7 @@ func TestScheduleInvariantsOnRandomInputs(t *testing.T) {
 			got[p.TopicID] += p.Minutes()
 			perDay[p.Date] = append(perDay[p.Date], p)
 			if p.Minutes() < MinChunk && p.Minutes() < want[p.TopicID] {
-				// short sessions are allowed only as the tail of a topic; they must still be positive
+
 				if p.Minutes() <= 0 {
 					t.Fatalf("iter %d: empty session %+v", iter, p)
 				}
@@ -326,8 +322,6 @@ func TestTimeHelpers(t *testing.T) {
 	}
 }
 
-// ---- syllabus parsing ----
-
 func TestParseSyllabus(t *testing.T) {
 	text := `
 Unit 1: Arrays and Strings
@@ -346,7 +340,7 @@ linked lists
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q\nwant %q", got, want)
 	}
-	if skipped != 1 { // the duplicate "linked lists"
+	if skipped != 1 {
 		t.Fatalf("skipped = %d, want 1", skipped)
 	}
 }

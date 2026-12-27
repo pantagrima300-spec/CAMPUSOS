@@ -17,7 +17,6 @@ function useLevelColour() {
   return (l: Level) => (l === "strong" ? colors.ok : l === "weak" ? colors.danger : l === "developing" ? colors.warn : colors.inkMuted);
 }
 
-/** One recommendation or path step. Practice actions start a targeted session; others open the right screen. */
 function ActionButton({ action, label, navigation }: { action: Action; label: string; navigation: Nav }) {
   const start = useSubmit();
   switch (action.type) {

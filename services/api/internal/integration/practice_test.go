@@ -88,7 +88,6 @@ func TestPracticeEndToEnd(t *testing.T) {
 	ds, osub, bSub := mkSub(tokA, "Data Structures"), mkSub(tokA, "Operating Systems"), mkSub(tokB, "Biology")
 	topic := str(call(200, "POST", "/planner/topics", tokA, map[string]any{"subject_id": ds, "title": "Graphs", "difficulty": 3, "estimated_minutes": 60}), "id")
 
-	// --- validation ---
 	mcqBody := func(sub, prompt string, opts ...map[string]any) map[string]any {
 		return map[string]any{"subject_id": sub, "kind": "mcq", "prompt": prompt, "options": opts}
 	}
@@ -100,13 +99,12 @@ func TestPracticeEndToEnd(t *testing.T) {
 	call(422, "POST", P("/questions"), tokA, map[string]any{"subject_id": ds, "kind": "short", "prompt": "s"})
 	call(422, "POST", P("/questions"), tokA, map[string]any{"subject_id": ds, "kind": "short", "prompt": "s", "model_answer": "m", "source_kind": "pyq"})
 	call(400, "POST", P("/questions"), tokA, map[string]any{"subject_id": ds, "kind": "short", "prompt": "s", "model_answer": "m", "bogus": 1})
-	// another student's subject or topic is refused by the database's composite keys
+
 	call(422, "POST", P("/questions"), tokB, mcqBody(ds, "Stolen subject", opt("a", true), opt("b", false)))
 	bad := mcqBody(bSub, "Stolen topic", opt("a", true), opt("b", false))
 	bad["topic_id"] = topic
 	call(422, "POST", P("/questions"), tokB, bad)
 
-	// --- create one of each kind ---
 	q1 := call(201, "POST", P("/questions"), tokA, map[string]any{
 		"subject_id": ds, "topic_id": topic, "unit": "Unit 3", "kind": "mcq", "prompt": "Which structure is FIFO?", "difficulty": 1, "tags": []string{"Queues", "basics"},
 		"explanation": "A queue serves the oldest item first.", "options": []any{opt("Stack", false), opt("Queue", true), opt("Heap", false)},
@@ -126,12 +124,11 @@ func TestPracticeEndToEnd(t *testing.T) {
 	})
 	id3 := str(q3, "id")
 	var dept any
-	_ = pool.QueryRow(ctx, `SELECT department_id FROM questions WHERE id = $1::uuid`, id1).Scan(&dept) // no workspace yet: stays NULL
+	_ = pool.QueryRow(ctx, `SELECT department_id FROM questions WHERE id = $1::uuid`, id1).Scan(&dept)
 	if dept != nil {
 		t.Fatalf("department should be empty without a workspace: %v", dept)
 	}
 
-	// --- isolation ---
 	if n := len(list(call(200, "GET", P("/questions"), tokB, nil))); n != 0 {
 		t.Fatalf("B sees %d of A's questions", n)
 	}
@@ -143,7 +140,6 @@ func TestPracticeEndToEnd(t *testing.T) {
 		t.Fatalf("B facets: %v", f)
 	}
 
-	// --- filters and bookmarks ---
 	count := func(qs string) int {
 		t.Helper()
 		out := call(200, "GET", P("/questions"+qs), tokA, nil)
@@ -163,7 +159,7 @@ func TestPracticeEndToEnd(t *testing.T) {
 	call(400, "GET", P("/questions?kind=essay"), tokA, nil)
 	call(400, "GET", P("/questions?limit=0"), tokA, nil)
 	call(204, "PUT", P("/questions/"+id1+"/bookmark"), tokA, nil)
-	call(204, "PUT", P("/questions/"+id1+"/bookmark"), tokA, nil) // idempotent
+	call(204, "PUT", P("/questions/"+id1+"/bookmark"), tokA, nil)
 	if count("?bookmarked=true") != 1 {
 		t.Fatal("bookmark filter")
 	}
@@ -177,7 +173,6 @@ func TestPracticeEndToEnd(t *testing.T) {
 		t.Fatalf("facets: %v", fac)
 	}
 
-	// --- edit ---
 	upd := call(200, "PUT", P("/questions/"+id1), tokA, map[string]any{
 		"subject_id": ds, "unit": "Unit 3", "kind": "mcq", "prompt": "Which structure is first-in, first-out?", "difficulty": 1, "tags": []string{"queues"},
 		"options": []any{opt("Stack", false), opt("Queue", true)},
@@ -188,12 +183,11 @@ func TestPracticeEndToEnd(t *testing.T) {
 	call(404, "PUT", P("/questions/"+id1), tokB, mcqBody(bSub, "x", opt("a", true), opt("b", false)))
 	call(404, "PUT", P("/questions/00000000-0000-0000-0000-000000000000"), tokA, mcqBody(ds, "x", opt("a", true), opt("b", false)))
 
-	// --- sessions ---
 	call(422, "POST", P("/sessions"), tokA, map[string]any{"count": 5, "tag": "nothing"})
 	call(422, "POST", P("/sessions"), tokB, map[string]any{"count": 5})
 	call(422, "POST", P("/sessions"), tokA, map[string]any{"count": 99})
-	call(422, "POST", P("/sessions"), tokA, map[string]any{"subject_id": bSub}) // B's subject: nothing of A's matches
-	// topic filter: only questions linked to that planner topic, never another student's
+	call(422, "POST", P("/sessions"), tokA, map[string]any{"subject_id": bSub})
+
 	call(422, "POST", P("/sessions"), tokA, map[string]any{"topic_id": "not-an-id", "count": 5})
 	linkedQ := str(call(201, "POST", P("/questions"), tokA, map[string]any{"subject_id": ds, "topic_id": topic, "kind": "short", "prompt": "Topic-linked", "model_answer": "x"}), "id")
 	var linked int
@@ -204,16 +198,16 @@ func TestPracticeEndToEnd(t *testing.T) {
 	if got := len(topicSess["questions"].([]any)); got != linked {
 		t.Fatalf("topic session drew %d questions, want %d", got, linked)
 	}
-	call(422, "POST", P("/sessions"), tokB, map[string]any{"topic_id": topic, "count": 5}) // B has no such questions
+	call(422, "POST", P("/sessions"), tokB, map[string]any{"topic_id": topic, "count": 5})
 	call(204, "DELETE", P("/sessions/"+str(topicSess, "id")), tokA, nil)
-	call(204, "DELETE", P("/questions/"+linkedQ), tokA, nil) // leave the bank as the rest of the test expects
+	call(204, "DELETE", P("/questions/"+linkedQ), tokA, nil)
 	sess := call(201, "POST", P("/sessions"), tokA, map[string]any{"count": 10})
 	sid := str(sess, "id")
 	qs := sess["questions"].([]any)
 	if len(qs) != 3 || sess["status"] != "active" {
 		t.Fatalf("session: %v", sess)
 	}
-	// answers must not be present before answering
+
 	raw, _ := json.Marshal(call(200, "GET", P("/sessions/"+sid), tokA, nil))
 	for _, leak := range []string{`"is_correct"`, `"model_answer":"Processes`, `"numeric_answer":3`, "oldest item", "Needs mutual exclusion"} {
 		if strings.Contains(string(raw), leak) {
@@ -245,7 +239,7 @@ func TestPracticeEndToEnd(t *testing.T) {
 	}
 	right, wrong := optIDs(id1)
 	call(422, "POST", P("/sessions/"+sid+"/answers"), tokA, map[string]any{"question_id": id1})
-	call(422, "POST", P("/sessions/"+sid+"/answers"), tokA, map[string]any{"question_id": id1, "selected_option_id": id2}) // not one of its options
+	call(422, "POST", P("/sessions/"+sid+"/answers"), tokA, map[string]any{"question_id": id1, "selected_option_id": id2})
 	call(422, "POST", P("/sessions/"+sid+"/answers"), tokA, map[string]any{"question_id": id1, "selected_option_id": wrong, "seconds": 99999})
 	res := call(201, "POST", P("/sessions/"+sid+"/answers"), tokA, map[string]any{"question_id": id1, "selected_option_id": wrong, "seconds": 12})
 	if res["is_correct"] != false || str(res, "correct_option_id") != right {
@@ -258,7 +252,7 @@ func TestPracticeEndToEnd(t *testing.T) {
 		t.Fatalf("numeric: %v", r)
 	}
 
-	call(422, "POST", P("/sessions/"+sid+"/questions/"+id1+"/reveal"), tokA, nil) // server-graded kinds cannot be peeked at
+	call(422, "POST", P("/sessions/"+sid+"/questions/"+id1+"/reveal"), tokA, nil)
 	call(404, "POST", P("/sessions/"+sid+"/questions/"+id3+"/reveal"), tokB, nil)
 	rv := call(200, "POST", P("/sessions/"+sid+"/questions/"+id3+"/reveal"), tokA, nil)
 	if !strings.Contains(str(rv, "model_answer"), "forever") {
@@ -272,16 +266,14 @@ func TestPracticeEndToEnd(t *testing.T) {
 	if done["status"] != "completed" || sum["total"] != 3.0 || sum["answered"] != 3.0 || sum["correct"] != 1.0 || sum["seconds"] != 87.0 {
 		t.Fatalf("completed: %v", done)
 	}
-	call(200, "POST", P("/sessions/"+sid+"/complete"), tokA, nil) // idempotent
+	call(200, "POST", P("/sessions/"+sid+"/complete"), tokA, nil)
 	call(409, "POST", P("/sessions/"+sid+"/answers"), tokA, map[string]any{"question_id": id1, "selected_option_id": right})
 
-	// the bank now shows history
 	got := call(200, "GET", P("/questions/"+id1), tokA, nil)
 	if got["attempts"] != 1.0 || got["correct"] != 0.0 || got["last_correct"] != false {
 		t.Fatalf("stats: %v", got)
 	}
 
-	// needs_work puts the missed questions first; the one answered correctly goes last
 	for i := 0; i < 5; i++ {
 		s2 := call(201, "POST", P("/sessions"), tokA, map[string]any{"count": 3, "order": "needs_work"})
 		last := s2["questions"].([]any)[2].(map[string]any)
@@ -289,7 +281,7 @@ func TestPracticeEndToEnd(t *testing.T) {
 			t.Fatalf("needs_work should end with the question last answered correctly: %v", s2["questions"])
 		}
 	}
-	// a session of one chosen by filter, then edit the question mid-session: history is kept
+
 	s3 := call(201, "POST", P("/sessions"), tokA, map[string]any{"count": 1, "kind": "numerical"})
 	if len(s3["questions"].([]any)) != 1 || s3["filters"].(map[string]any)["kind"] != "numerical" {
 		t.Fatalf("filtered session: %v", s3)
@@ -302,7 +294,6 @@ func TestPracticeEndToEnd(t *testing.T) {
 		t.Fatalf("B sees %d of A's sessions", n)
 	}
 
-	// --- deleting a question removes it from sessions and its attempts ---
 	call(204, "DELETE", P("/questions/"+id2), tokA, nil)
 	call(404, "GET", P("/questions/"+id2), tokA, nil)
 	if after := call(200, "GET", P("/sessions/"+sid), tokA, nil); len(after["questions"].([]any)) != 2 {
@@ -317,7 +308,6 @@ func TestPracticeEndToEnd(t *testing.T) {
 	call(404, "GET", P("/sessions/"+sid), tokA, nil)
 	call(404, "DELETE", P("/sessions/"+sid), tokA, nil)
 
-	// deleting a subject removes its questions
 	call(204, "DELETE", "/academics/subjects/"+osub, tokA, nil)
 	call(404, "GET", P("/questions/"+id3), tokA, nil)
 }

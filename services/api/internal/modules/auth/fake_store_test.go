@@ -8,12 +8,10 @@ import (
 	"time"
 )
 
-// fakeStore is an in-memory Store with the same semantics as PGStore
-// (unique emails, token families, reuse detection).
 type fakeStore struct {
 	mu     sync.Mutex
-	users  map[string]UserWithHash // by id
-	tokens map[string]*fakeToken   // by hex hash
+	users  map[string]UserWithHash
+	tokens map[string]*fakeToken
 	audits []string
 	n      int
 }

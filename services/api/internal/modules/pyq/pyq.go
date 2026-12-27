@@ -1,7 +1,3 @@
-// Package pyq is previous-year-paper intelligence over papers the STUDENT supplies. It extracts
-// questions with simple heuristics, lets the student review them, maps them to their own knowledge
-// graph, and reports what was OBSERVED in those papers. It never ships papers, never claims a result is
-// official and never predicts what a future exam will ask.
 package pyq
 
 import (
@@ -32,8 +28,6 @@ var (
 )
 
 const Notice = "These counts describe only the papers you uploaded and confirmed. They are not official, they are not a forecast, and they say nothing about what a future exam will ask."
-
-// ---- types ----
 
 type Paper struct {
 	ID         string    `json:"id"`
@@ -75,7 +69,6 @@ type Question struct {
 	ExamYear       int      `json:"exam_year"`
 }
 
-// NewQuestion is a parsed question plus its suggested topic mapping, ready to store.
 type NewQuestion struct {
 	Parsed
 	NodeID     *string
@@ -87,15 +80,14 @@ type QuestionEdit struct {
 	Marks  *int    `json:"marks"`
 	Kind   *string `json:"kind"`
 	Status *string `json:"status"`
-	// NodeID: omitted keeps the mapping; "" clears it; an id sets it (a student decision).
+
 	NodeID *string `json:"node_id"`
-	// ClearMarks removes the marks value (a JSON null cannot be told apart from "omitted").
+
 	ClearMarks bool `json:"clear_marks"`
 }
 
 type Node struct{ ID, Title string }
 
-// Mapping is the single best graph node for a question, or none.
 func MapNode(prompt string, nodes []Node) (id string, confidence float64, ok bool) {
 	best := 0
 	for _, n := range nodes {
@@ -114,8 +106,6 @@ func MapNode(prompt string, nodes []Node) (id string, confidence float64, ok boo
 	}
 	return id, confidence, ok
 }
-
-// ---- validation ----
 
 func collapse(s string) string { return strings.Join(strings.Fields(s), " ") }
 
@@ -196,8 +186,6 @@ func validKind(k string) bool {
 	return false
 }
 
-// PromoteInput is what the student adds to turn an observed question into a bank question: the answer
-// side, which a paper does not contain.
 type PromoteInput struct {
 	Kind             string                 `json:"kind"`
 	Difficulty       int                    `json:"difficulty"`
@@ -211,9 +199,6 @@ type PromoteInput struct {
 	Unit             string                 `json:"unit"`
 }
 
-// ---- analysis ----
-
-// AQ is a confirmed question as the analysis sees it.
 type AQ struct {
 	ID       string
 	PaperID  string
@@ -265,7 +250,7 @@ type Observed struct {
 	Papers    int         `json:"papers"`
 	Years     []int       `json:"years"`
 	Confirmed int         `json:"confirmed"`
-	Pending   int         `json:"pending"` // extracted but not yet confirmed: not counted anywhere below
+	Pending   int         `json:"pending"`
 	Mapped    int         `json:"mapped"`
 	Unmapped  int         `json:"unmapped"`
 	ByKind    []KindCount `json:"by_kind"`
@@ -284,7 +269,7 @@ type PracticeItem struct {
 	Year   int     `json:"year"`
 	Label  string  `json:"label"`
 	Prompt string  `json:"prompt"`
-	Reason string  `json:"reason"` // worded as observed history
+	Reason string  `json:"reason"`
 	NodeID *string `json:"node_id"`
 }
 
@@ -301,7 +286,6 @@ type Analysis struct {
 	Notice          string          `json:"notice"`
 }
 
-// Analyse is pure and deterministic. Only confirmed questions arrive here.
 func Analyse(subjectID string, papers int, pending int, qs []AQ, nodes []ANode) Analysis {
 	a := Analysis{SubjectID: subjectID, Notice: Notice}
 	o := &a.Observed
@@ -399,7 +383,6 @@ func topics2counts(ts []TopicStat) map[string]TopicStat {
 	return m
 }
 
-// recurring groups similar questions (single-link, lexical) and keeps groups seen in two or more years.
 func recurring(qs []AQ) []Cluster {
 	n := len(qs)
 	sets := make([]map[string]bool, n)
@@ -472,9 +455,6 @@ func recurring(qs []AQ) []Cluster {
 	return out
 }
 
-// practiceSet picks bank-ready questions that have not been added yet: first one question from each
-// recurring group, then the most recent question of each most-frequent topic. The reasons only state
-// what was observed.
 func practiceSet(qs []AQ, clusters []Cluster, topics map[string]TopicStat) []PracticeItem {
 	byID := map[string]AQ{}
 	for _, q := range qs {
@@ -527,8 +507,6 @@ func plural(n int) string {
 	return "s"
 }
 
-// SimilarTo returns up to limit confirmed questions most similar to the prompt (excluding itself and
-// questions from the same paper), highest first.
 type SimilarItem struct {
 	ID         string  `json:"id"`
 	Year       int     `json:"year"`
@@ -559,8 +537,6 @@ func SimilarTo(selfID, paperID, prompt string, pool []AQ, limit int) []SimilarIt
 	}
 	return out
 }
-
-// ---- store ----
 
 type Store interface {
 	ListPapers(ctx context.Context, uid, subjectID string) ([]Paper, error)

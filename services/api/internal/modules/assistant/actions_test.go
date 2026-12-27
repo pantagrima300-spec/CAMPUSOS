@@ -26,7 +26,7 @@ func TestBuildActionValidation(t *testing.T) {
 		call("navigate", map[string]any{"to": "/practice"}),
 	}
 	got := buildActions(ok, subs, now, true)
-	if len(got) != 3 { // capped at three
+	if len(got) != 3 {
 		t.Fatalf("got %d, want the first 3", len(got))
 	}
 	if got[0].Params.Body["title"] != "Lab record" || got[0].Params.Body["status"] != "todo" || !got[0].FromDocuments || got[0].Status != "proposed" {

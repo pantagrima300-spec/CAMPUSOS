@@ -22,7 +22,6 @@ const base: Record<string, Route> = {
   "GET /academics/overview": () => ({ body: emptyOverview }),
 };
 
-/** Signs in with a stored token, opens Academics, then opens one section. */
 async function open(section: string | null, routes: Record<string, Route>) {
   await SecureStore.setItemAsync("campusos.refresh_token", "ref-1");
   const api = mockApi({ ...base, ...routes });
@@ -163,7 +162,7 @@ describe("Attendance", () => {
   it("can mark an earlier day but not step into the future", async () => {
     const api = await open("Attendance", routes);
     await screen.findByText("71.4%", { exact: false });
-    await fireEvent.press(screen.getByRole("button", { name: "›" })); // disabled today: no effect
+    await fireEvent.press(screen.getByRole("button", { name: "›" }));
     await fireEvent.press(screen.getByRole("button", { name: "‹" }));
     await fireEvent.press(screen.getByRole("button", { name: "Present" }));
     await waitFor(() => expect(api.count("PUT /academics/attendance")).toBe(1));

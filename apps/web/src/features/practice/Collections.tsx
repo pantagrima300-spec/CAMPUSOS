@@ -5,7 +5,6 @@ import { Button, Card, ErrorBanner, Field } from "../../components/ui";
 import { describeError } from "../../lib/forms";
 import { createCollection, deleteCollection, getQuestionCollections, keys, listCollections, setCollectionMember, updateCollection } from "./api";
 
-/** Create, rename and delete personal collections. Deleting one never deletes its questions. */
 export function CollectionsPanel({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: keys.collections, queryFn: ({ signal }) => listCollections(signal) });
@@ -67,7 +66,6 @@ export function CollectionsPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Tick the collections a question belongs to. */
 export function QuestionCollectionsPicker({ q }: { q: Question }) {
   const qc = useQueryClient();
   const all = useQuery({ queryKey: keys.collections, queryFn: ({ signal }) => listCollections(signal) });

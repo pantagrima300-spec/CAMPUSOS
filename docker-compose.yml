@@ -1,5 +1,3 @@
-# Local development services. Production deployment is documented in docs/deployment.md.
-# Usage: copy .env.example to .env, then `docker compose up -d db`
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -8,7 +6,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-campusos}
     ports:
-      # Bound to loopback only so the dev database is not exposed to the network.
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - campusos_pgdata:/var/lib/postgresql/data
@@ -21,7 +18,7 @@ services:
   api:
     build:
       context: ./services/api
-    profiles: ["api"] # `docker compose --profile api up` runs the API in a container
+    profiles: ["api"]
     depends_on:
       db:
         condition: service_healthy

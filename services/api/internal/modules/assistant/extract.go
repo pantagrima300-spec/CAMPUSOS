@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	MaxUploadBytes = 8 << 20 // 8 MiB per file
-	MaxTextBytes   = 2 << 20 // 2 MiB of extracted text kept per document
+	MaxUploadBytes = 8 << 20
+	MaxTextBytes   = 2 << 20
 	maxPDFPages    = 300
 )
 
@@ -25,10 +25,8 @@ var (
 	ErrTextTooBig  = errors.New("document has too much text; split it into smaller files")
 )
 
-// Kind is the detected document format. The client-supplied Content-Type is never trusted.
 type Kind struct{ Mime string }
 
-// DetectKind decides the format from the content first (PDF magic bytes) and the file name second.
 func DetectKind(filename string, data []byte) (Kind, error) {
 	if bytes.HasPrefix(data, []byte("%PDF-")) {
 		return Kind{"application/pdf"}, nil
@@ -45,7 +43,6 @@ func DetectKind(filename string, data []byte) (Kind, error) {
 	return Kind{}, ErrUnsupported
 }
 
-// Extract returns the document text split into pages (a single page 0 for plain text).
 func Extract(kind Kind, data []byte) (pages []Page, err error) {
 	switch kind.Mime {
 	case "text/plain", "text/markdown":
@@ -64,7 +61,7 @@ func Extract(kind Kind, data []byte) (pages []Page, err error) {
 		total += len(pages[i].Text)
 	}
 	if total == 0 {
-		// The pages are returned with the error so a scanned PDF can still be stored (with its page count) to wait for OCR.
+
 		return pages, ErrNoText
 	}
 	if total > MaxTextBytes {
@@ -73,8 +70,6 @@ func Extract(kind Kind, data []byte) (pages []Page, err error) {
 	return pages, nil
 }
 
-// extractPDF reads text page by page, in an isolated worker process when one is configured (see pdfworker.go).
-// The parser is third-party code fed untrusted input.
 func extractPDF(data []byte) ([]Page, error) {
 	r, err := runPDF("extract", data)
 	if err != nil {
@@ -108,16 +103,15 @@ func extractPDFUnguarded(data []byte) (pages []Page, err error) {
 		pg := rd.Page(i)
 		txt := ""
 		if !pg.V.IsNull() {
-			if t, e := pg.GetPlainText(nil); e == nil { // one unreadable page should not discard the rest
+			if t, e := pg.GetPlainText(nil); e == nil {
 				txt = t
 			}
 		}
-		pages = append(pages, Page{Number: i, Text: txt}) // keep empty pages so numbering stays true
+		pages = append(pages, Page{Number: i, Text: txt})
 	}
 	return pages, nil
 }
 
-// PDFPageCount returns the number of pages without extracting text, with the same isolation as extractPDF.
 func PDFPageCount(data []byte) (int, error) {
 	r, err := runPDF("count", data)
 	if err != nil {
@@ -142,7 +136,6 @@ func pdfPageCount(data []byte) (n int, err error) {
 	return rd.NumPage(), nil
 }
 
-// checkInflateBudget inflates every zlib stream in the file into a counter and fails once the total passes budget.
 func checkInflateBudget(data []byte, budget int64) error {
 	remaining := budget
 	pos := 0
@@ -156,7 +149,7 @@ func checkInflateBudget(data []byte, budget int64) error {
 		if start >= 3 && bytes.HasSuffix(data[:start], []byte("endstream")) {
 			continue
 		}
-		// the data begins after a CRLF or LF
+
 		if start < len(data) && data[start] == '\r' {
 			start++
 		}
@@ -167,7 +160,7 @@ func checkInflateBudget(data []byte, budget int64) error {
 		}
 		zr, err := zlib.NewReader(bytes.NewReader(data[start:]))
 		if err != nil {
-			continue // not a zlib stream
+			continue
 		}
 		n, _ := io.Copy(io.Discard, io.LimitReader(zr, remaining+1))
 		zr.Close()

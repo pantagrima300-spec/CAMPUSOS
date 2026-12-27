@@ -59,13 +59,13 @@ describe("room input schemas", () => {
 describe("timer maths", () => {
   it("counts down to the server's deadline, correcting for a wrong device clock", () => {
     const serverNow = Date.parse("2026-03-02T09:00:00Z");
-    const deviceNow = serverNow - 5 * 60_000; // device is 5 minutes slow
+    const deviceNow = serverNow - 5 * 60_000;
     const t = running("2026-03-02T09:25:00Z", "2026-03-02T09:00:00Z");
     const off = clockOffsetMs(t.server_time, deviceNow);
     expect(remainingSeconds(t, off, deviceNow)).toBe(1500);
     expect(remainingSeconds(t, off, deviceNow + 60_000)).toBe(1440);
     expect(remainingSeconds(t, off, deviceNow + 1500_000)).toBe(0);
-    expect(remainingSeconds(t, off, deviceNow + 99_999_000)).toBe(0); // never negative
+    expect(remainingSeconds(t, off, deviceNow + 99_999_000)).toBe(0);
   });
 
   it("does not move while paused, idle or finished", () => {
@@ -157,11 +157,11 @@ describe("RoomConnection", () => {
     h.conn.start();
     await tick();
     const s = h.sockets[0]!;
-    s.send({ seq: 5, type: "tasks.changed" }); // duplicate of what we had
+    s.send({ seq: 5, type: "tasks.changed" });
     s.send({ seq: 6, type: "tasks.changed" });
-    s.send({ seq: 6, type: "tasks.changed" }); // replay overlap
+    s.send({ seq: 6, type: "tasks.changed" });
     s.send({ seq: 7, type: "message.created" });
-    s.send({ seq: 0, type: "presence.changed" }); // not in the log: always delivered
+    s.send({ seq: 0, type: "presence.changed" });
     expect(h.events).toEqual(["tasks.changed:6", "message.created:7", "presence.changed:0"]);
     expect(h.conn.lastSeq).toBe(7);
   });
@@ -176,7 +176,7 @@ describe("RoomConnection", () => {
     expect(h.timers).toHaveLength(1);
     h.timers[0]!();
     await tick();
-    expect(h.sockets[1]!.url).toBe("ws://x/t2?after=3"); // fresh ticket, resumes at 3
+    expect(h.sockets[1]!.url).toBe("ws://x/t2?after=3");
     h.sockets[1]!.send({ seq: 0, type: "ready" });
     expect(h.statuses.at(-1)).toBe("live");
   });

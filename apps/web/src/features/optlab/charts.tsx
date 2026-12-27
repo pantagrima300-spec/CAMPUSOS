@@ -1,6 +1,5 @@
 import type { OptlabResult } from "@campusos/api-contracts";
 
-/** Fixed, colour-blind-considerate palette; each series is also labelled directly so colour is never the only cue. */
 const COLOURS = ["#2563eb", "#d97706", "#059669", "#db2777", "#7c3aed", "#0891b2"];
 export const colourFor = (i: number) => COLOURS[i % COLOURS.length] ?? "#2563eb";
 
@@ -13,7 +12,6 @@ function scale(lo: number, hi: number) {
   return { lo: lo - span * 0.05, hi: hi + span * 0.05 };
 }
 
-/** Mean best-so-far objective against the share of the evaluation budget used. Baselines have no curve. */
 export function ConvergenceChart({ results }: { results: OptlabResult[] }) {
   const series = results.filter((r) => r.convergence.length > 0);
   if (series.length === 0) return <p className="text-sm text-muted">No search algorithm was run, so there is no convergence curve.</p>;
@@ -73,7 +71,6 @@ export function ConvergenceChart({ results }: { results: OptlabResult[] }) {
   );
 }
 
-/** Mean objective per algorithm with its 95% interval (a whisker). The axis does not start at zero, and says so. */
 export function ObjectiveBars({ results }: { results: OptlabResult[] }) {
   if (results.length === 0) return null;
   const lows = results.map((r) => r.objective.ci_low);

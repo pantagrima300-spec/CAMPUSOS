@@ -50,7 +50,7 @@ func TestCalibrationNoteFollowsTheData(t *testing.T) {
 }
 
 func TestForecastBeatsBaselineWhenTopicsDiffer(t *testing.T) {
-	// topic A is always right, topic B always wrong; knowing the topic predicts far better than the overall rate
+
 	var a, b []Answer
 	for d := 40; d > 0; d-- {
 		a = append(a, ans(true, nil, d))
@@ -64,7 +64,7 @@ func TestForecastBeatsBaselineWhenTopicsDiffer(t *testing.T) {
 }
 
 func TestForecastSaysSoWhenItDoesNotHelp(t *testing.T) {
-	// one topic, answers alternate right/wrong: no signal in the history
+
 	var h []Answer
 	for d := 60; d > 0; d-- {
 		h = append(h, ans(d%2 == 0, nil, d))
@@ -76,7 +76,7 @@ func TestForecastSaysSoWhenItDoesNotHelp(t *testing.T) {
 }
 
 func TestReviewTimingSeparatesBeforeAndAfterDue(t *testing.T) {
-	// first answer right (due in 2 days). Repeat after 1 day is early, repeat after 5 days is late.
+
 	early := mkQ("e", "", ans(true, nil, 10), ans(true, nil, 9))
 	late := mkQ("l", "", ans(true, nil, 10), ans(false, nil, 5))
 	e := Evaluate(Snapshot{Questions: []Question{early, late}}, now)

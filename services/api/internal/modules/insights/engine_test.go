@@ -66,12 +66,12 @@ func TestTrendNeedsBothWindows(t *testing.T) {
 		r    SkillRow
 		want string
 	}{
-		{mk(3, 3, 10, 2), TrendUnknown}, // too few recent attempts: no trend from three answers
+		{mk(3, 3, 10, 2), TrendUnknown},
 		{mk(10, 8, 3, 1), TrendUnknown},
 		{mk(10, 8, 10, 5), TrendImproving},
 		{mk(10, 4, 10, 8), TrendDeclining},
 		{mk(10, 6, 10, 6), TrendSteady},
-		{mk(10, 6, 10, 5), TrendImproving}, // exactly +10 points counts
+		{mk(10, 6, 10, 5), TrendImproving},
 	}
 	for i, c := range cases {
 		if got, _, _ := trendFor(c.r); got != c.want {
@@ -143,7 +143,7 @@ func TestExamProximityRaisesPriority(t *testing.T) {
 	if r.Subjects[1].NextExam == nil || r.Subjects[1].NextExam.DaysLeft != 3 {
 		t.Fatalf("next exam: %+v", r.Subjects[1].NextExam)
 	}
-	// An exam far away must not boost.
+
 	snap.Exams[0].StartsAt = now.AddDate(0, 0, 40)
 	r = Analyse(snap, now)
 	if r.Recommendations[0].Action.SubjectID != "a" && r.Recommendations[0].Score != r.Recommendations[1].Score {
@@ -157,7 +157,7 @@ func TestExamGapWithAndWithoutQuestions(t *testing.T) {
 	if got := with.Recommendations[0]; got.Kind != "exam_gap" || got.Action.Type != "practice" {
 		t.Fatalf("with questions: %+v", got)
 	}
-	// A subject with no questions has no skill rows at all; it is invisible to analytics, which is stated, not guessed.
+
 	none := Analyse(Snapshot{Exams: []ExamRow{exam}}, now)
 	if len(none.Subjects) != 0 {
 		t.Fatalf("subjects come only from the question bank: %+v", none.Subjects)
@@ -190,7 +190,7 @@ func TestAnalyseIsDeterministic(t *testing.T) {
 			t.Fatal("same input produced a different report (map order or unstable sort)")
 		}
 	}
-	if first.Coding.TopFailure != "time_limit" { // ties break alphabetically
+	if first.Coding.TopFailure != "time_limit" {
 		t.Fatalf("top failure %q", first.Coding.TopFailure)
 	}
 }

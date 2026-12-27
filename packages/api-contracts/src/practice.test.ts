@@ -77,7 +77,6 @@ describe("practice slice A contracts", () => {
 import { formatClock, progressSchema, secondsLeft } from "./practice";
 describe("practice slice C contracts", () => {
   it("counts down from the server clock, not the device clock", () => {
-    // deadline 10 minutes after the server's reading; 4.2 s have passed since the reading was fetched
     expect(secondsLeft("2026-03-02T09:10:00Z", "2026-03-02T09:00:00Z", 4200)).toBe(596);
     expect(secondsLeft("2026-03-02T09:10:00Z", "2026-03-02T09:11:00Z", 0)).toBe(0);
   });

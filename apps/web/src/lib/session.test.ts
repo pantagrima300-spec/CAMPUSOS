@@ -35,7 +35,7 @@ describe("authedHttp", () => {
   it("gives up and surfaces the 401 when the refresh is rejected", async () => {
     const api = mockApi({ "GET /thing": () => unauthorized, "POST /auth/refresh": () => unauthorized });
     await expect(authedHttp("/thing", schema)).rejects.toMatchObject({ status: 401 });
-    expect(api.count("GET /thing")).toBe(1); // no retry without a new token
+    expect(api.count("GET /thing")).toBe(1);
   });
 
   it("does not retry non-401 failures", async () => {

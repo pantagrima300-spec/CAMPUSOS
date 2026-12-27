@@ -1,11 +1,9 @@
-# Secrets and local config
 .env
 .env.*
 !.env.example
 *.pem
 *.key
 
-# Dependencies and build output
 node_modules/
 dist/
 build/
@@ -14,32 +12,26 @@ web-build/
 coverage/
 *.tsbuildinfo
 
-# Go
 *.exe
 *.test
 *.out
 /services/api/bin/
 /services/api/api
 
-# Editors / OS
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
 
-# AI tooling working files
 .claude/
 
-# Local uploads / data
 /uploads/
 /data/
 
-# Database dumps hold every student's data
 backups/
 *.dump
 .verify-api.log
 infra/prod.env
 explain.log
 
-# Local demo state (scripts/demo.ps1)
 .demo/

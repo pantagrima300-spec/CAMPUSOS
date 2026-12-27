@@ -80,8 +80,6 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request, uid string) {
 	httpx.WriteJSON(w, http.StatusOK, d)
 }
 
-// run analyses the stored text of the document and saves the result. The text is already extracted
-// (pages are separated by form feeds), so nothing is parsed from a file here.
 func (h *Handler) run(r *http.Request, uid, id string) error {
 	src, err := h.store.Source(r.Context(), uid, id)
 	if err != nil {
@@ -204,7 +202,6 @@ func (h *Handler) patchItem(w http.ResponseWriter, r *http.Request, uid string) 
 	httpx.WriteJSON(w, http.StatusOK, it)
 }
 
-// extractionMethod says how the text was obtained, so a page can be labelled honestly in the review.
 func extractionMethod(src Source) string {
 	switch {
 	case src.TextSource == "ocr_vision":

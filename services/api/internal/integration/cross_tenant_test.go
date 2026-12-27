@@ -31,12 +31,8 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// uncoveredTables lists tables with a user_id column in which the seeded victim has NO rows, so the sweep cannot
-// say anything about them. The test fails when the real list differs, so a new table is noticed, and shrinking
-// this list is the way to improve coverage. Reviewed reasons are in docs/security-review.md.
 var uncoveredTables = map[string]bool{}
 
-// seededIDs returns every id (and room id) the victim owns, as the sweep's pool of "ids that must not be reachable".
 func victimIDs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, uid string) (all []string, byTable map[string][]string, covered map[string]int) {
 	t.Helper()
 	rows, err := pool.Query(ctx, `SELECT c.table_name FROM information_schema.columns c
@@ -84,7 +80,7 @@ func victimIDs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, uid string
 		}
 		r.Close()
 	}
-	// Rooms the victim owns, and everything keyed by them.
+
 	r, _ := pool.Query(ctx, `SELECT id::text FROM study_rooms WHERE owner_id = $1::uuid`, uid)
 	for r.Next() {
 		var id string
@@ -113,8 +109,6 @@ func victimIDs(t *testing.T, ctx context.Context, pool *pgxpool.Pool, uid string
 	return
 }
 
-// victimDigest hashes every row the victim owns, plus rows keyed by the victim's rooms, so any change made by
-// another student (edit or delete) shows up.
 func victimDigest(t *testing.T, ctx context.Context, pool *pgxpool.Pool, uid string, userTables []string) map[string]string {
 	t.Helper()
 	out := map[string]string{}
@@ -132,7 +126,7 @@ func victimDigest(t *testing.T, ctx context.Context, pool *pgxpool.Pool, uid str
 	}
 	for _, tbl := range userTables {
 		if tbl == "audit_log" || tbl == "refresh_tokens" {
-			continue // written by every request by design
+			continue
 		}
 		h(tbl, fmt.Sprintf(`SELECT string_agg(x::text, '|' ORDER BY x::text) FROM %q x WHERE x.user_id = $1::uuid`, tbl))
 	}
@@ -152,15 +146,8 @@ func pluralTables(param string) []string {
 	return []string{base + "s", base + "es", strings.TrimSuffix(base, "y") + "ies", "practice_" + base + "s", "study_" + base + "s", "knowledge_" + base + "s", "coding_" + base + "s"}
 }
 
-// TestCrossTenantSweep: a victim student owns data in as many modules as can be seeded; an attacker with a
-// valid account calls EVERY route using the victim's real ids (path, query and body). Required: no response to
-// the attacker contains anything of the victim's, nothing answers 5xx, and the victim's rows are byte-for-byte
-// unchanged afterwards. It proves refusal for ids that exist; "route X was never given an id of the right kind"
-// is a limit listed in docs/security-review.md, and the covered/uncovered table lists make that visible.
 func TestCrossTenantSweep(t *testing.T) { crossTenantSweep(t, "attacker") }
 
-// TestCrossTenantSweepAsRoomMember repeats the sweep as a student who legitimately shares one room with the
-// victim: the harder case, because that student is allowed to see some of the victim's room, and nothing else.
 func TestCrossTenantSweepAsRoomMember(t *testing.T) { crossTenantSweep(t, "member") }
 
 func crossTenantSweep(t *testing.T, who string) {
@@ -242,8 +229,7 @@ func crossTenantSweep(t *testing.T, who string) {
 	if len(ids) < 40 {
 		t.Fatalf("only %d victim ids; seeding is too thin for the sweep to mean anything", len(ids))
 	}
-	// What this student may legitimately see. For an unrelated attacker nothing; for the room member, the one room
-	// they share with the victim (its id, its contents and the victim's display name there), never anything else.
+
 	allowedIDs, allowedMarkers := map[string]bool{}, []string{}
 	if who == "member" {
 		var room string
@@ -265,11 +251,7 @@ func crossTenantSweep(t *testing.T, who string) {
 		}
 		allowedMarkers = []string{"VICTIM-MARKER room", "VICTIM-MARKER hello", "Tvictim"}
 	}
-	// A room member may legitimately change a shared room by being in it: leave (membership row gone, event
-	// counter bumped, a "members.changed" event), chat, add tasks. What they may NOT do is alter or remove anything
-	// the victim made or change the room's settings. So for the member run the room tables are compared by "every
-	// row that existed before still exists unchanged" (settings columns only for study_rooms, without the counters),
-	// not by a hash of the whole table.
+
 	roomQueries := map[string]string{
 		"study_rooms":    `SELECT (owner_id, title, goal, subject_label, visibility, invite_code, status, closed_at)::text FROM study_rooms WHERE owner_id = $1::uuid`,
 		"room_members":   `SELECT x::text FROM room_members x WHERE room_id IN (SELECT id FROM study_rooms WHERE owner_id = $1::uuid) AND user_id <> $2::uuid`,
@@ -306,7 +288,6 @@ func crossTenantSweep(t *testing.T, who string) {
 	}
 	before := victimDigest(t, ctx, pool, uid["victim"], tables)
 
-	// ---- the sweep ----
 	chiRoutes := router.(chi.Routes)
 	type route struct{ method, path string }
 	var routes []route
@@ -321,7 +302,7 @@ func crossTenantSweep(t *testing.T, who string) {
 		if _, public := publicRoutes[k]; public {
 			return nil
 		}
-		if method == "DELETE" && rt == "/api/v1/me" { // would delete the attacker; covered by account tests
+		if method == "DELETE" && rt == "/api/v1/me" {
 			return nil
 		}
 		routes = append(routes, route{method, rt})
@@ -351,9 +332,8 @@ func crossTenantSweep(t *testing.T, who string) {
 			failures = append(failures, fmt.Sprintf(format, a...))
 		}
 	}
-	routeStatus := map[string]map[int]int{} // route pattern -> status -> count: shows which routes were never judged on the ids
-	// One bounded client for ~24k requests: the default client may open a connection per request, which on Windows
-	// runs out of sockets and threads (the crashes seen in review were exactly this, not a server fault).
+	routeStatus := map[string]map[int]int{}
+
 	hc := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{MaxConnsPerHost: 16, MaxIdleConnsPerHost: 16, IdleConnTimeout: 30 * time.Second}}
 	defer hc.CloseIdleConnections()
 	do := func(key, method, path string, body []byte, supplied map[string]string) {
@@ -376,16 +356,14 @@ func crossTenantSweep(t *testing.T, who string) {
 		routeStatus[key][res.StatusCode]++
 		mu.Unlock()
 		if res.StatusCode == 503 && (bytes.Contains(b, []byte("ai_unavailable")) || bytes.Contains(b, []byte("runner"))) {
-			return // an optional provider that is not configured here; says nothing about tenancy
+			return
 		}
 		if res.StatusCode >= 500 {
 			record("%s %s answered %d: %.200s", method, path, res.StatusCode, b)
 			return
 		}
 		if res.StatusCode >= 200 && res.StatusCode < 300 {
-			// A handler may echo back a filter it was given ("subject_id": <the id I sent>) next to an empty
-			// result. That reveals nothing the attacker did not already send, so only that exact form is ignored.
-			// An object returned under "id", or any other victim id, still counts as a leak.
+
 			for name, v := range supplied {
 				b = bytes.ReplaceAll(b, []byte(`"`+name+`":"`+v+`"`), nil)
 			}
@@ -419,7 +397,7 @@ func crossTenantSweep(t *testing.T, who string) {
 			params = append(params, p[i+1:j])
 			p = p[j+1:]
 		}
-		// Candidate ids per parameter: the matching table's ids first, then the whole pool.
+
 		cands := make([][]string, len(params))
 		for i, p := range params {
 			if p == "n" || p == "seq" || p == "index" {
@@ -437,7 +415,7 @@ func crossTenantSweep(t *testing.T, who string) {
 				}
 			}
 			combos = next
-			if len(combos) > 4000 { // keep routes with several parameters bounded: random sample, fixed seed
+			if len(combos) > 4000 {
 				rng.Shuffle(len(combos), func(a, b int) { combos[a], combos[b] = combos[b], combos[a] })
 				combos = combos[:4000]
 			}
@@ -448,7 +426,7 @@ func crossTenantSweep(t *testing.T, who string) {
 				i, j := strings.Index(path, "{"), strings.Index(path, "}")
 				path = path[:i] + v + path[j+1:]
 			}
-			// Also pass ids the handler may read from the query string or the body.
+
 			q := url.Values{}
 			body := map[string]any{}
 			for _, name := range queryNames {
@@ -497,8 +475,6 @@ func crossTenantSweep(t *testing.T, who string) {
 	wg.Wait()
 	t.Logf("sweep: %d routes, %d requests as the attacker, status classes %v", len(routes), requests, byClass)
 
-	// Coverage: a route whose every answer was 401/403/422/429 was refused for another reason (missing workspace,
-	// consent, a validation error) before it could look at any id, so the sweep says nothing about its isolation.
 	var blind []string
 	for key, st := range routeStatus {
 		judged := false
@@ -528,7 +504,7 @@ func crossTenantSweep(t *testing.T, who string) {
 	memberRoomKey := func(k string) bool { return who == "member" && (k == "study_rooms" || strings.HasPrefix(k, "room:")) }
 	for k, v := range before {
 		if memberRoomKey(k) {
-			continue // judged below with the weaker, still strict, rule
+			continue
 		}
 		if after[k] != v {
 			t.Errorf("the victim's data in %s changed during the sweep", k)
@@ -544,11 +520,11 @@ func crossTenantSweep(t *testing.T, who string) {
 			}
 		}
 	}
-	// Nothing of the attacker's may now reference the victim.
+
 	for _, tbl := range tables {
 		for _, id := range ids {
 			if allowedIDs[id] || len(id) != 36 {
-				continue // short numeric ids would match by chance inside hashes and timestamps
+				continue
 			}
 			var n int
 			if err := pool.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM %q x WHERE x.user_id = $1::uuid AND x::text LIKE '%%' || $2 || '%%'`, tbl), uid[who], id).Scan(&n); err == nil && n > 0 {
@@ -563,8 +539,6 @@ func jsonBytes(v any) []byte {
 	return b
 }
 
-// seedVictim gives the victim rows in as many modules as can be seeded. Everything text-like carries the marker
-// "VICTIM-MARKER" so a leaked response is recognisable even when it does not contain an id.
 func seedVictim(t *testing.T, ctx context.Context, pool *pgxpool.Pool, c client, token, uid, otherMember string) {
 	t.Helper()
 	call := func(want int, method, path string, body any) map[string]any {
@@ -607,7 +581,7 @@ func seedVictim(t *testing.T, ctx context.Context, pool *pgxpool.Pool, c client,
 	r1 := room("VICTIM-MARKER room")
 	exec(`INSERT INTO room_members (room_id, user_id, role, joined_at) VALUES ($1::uuid, $2::uuid, 'owner', now() - interval '3 days')`, r1, uid)
 	exec(`INSERT INTO room_members (room_id, user_id, role, joined_at) VALUES ($1::uuid, $2::uuid, 'member', now() - interval '1 day')`, r1, otherMember)
-	exec(`INSERT INTO room_timers (room_id) VALUES ($1::uuid)`, r1) // the room detail view needs it; without it the view answered 404 to everyone
+	exec(`INSERT INTO room_timers (room_id) VALUES ($1::uuid)`, r1)
 	exec(`INSERT INTO room_messages (room_id, sender_id, content) VALUES ($1::uuid, $2::uuid, 'VICTIM-MARKER hello')`, r1, uid)
 	exec(`INSERT INTO learning_sharing (user_id, room_id, metric) VALUES ($1::uuid, $2::uuid, 'weekly_active_days')`, uid, r1)
 
@@ -621,23 +595,19 @@ func seedVictim(t *testing.T, ctx context.Context, pool *pgxpool.Pool, c client,
 	exec(`INSERT INTO exams (user_id, subject_id, title, starts_at) VALUES ($1::uuid, $2::uuid, 'VICTIM-MARKER exam', now() + interval '10 days')`, uid, sub)
 	exec(`INSERT INTO study_sessions (user_id, topic_id, on_date, start_time, end_time, minutes) VALUES ($1::uuid, $2::uuid, current_date + 1, '10:00', '10:45', 45)`, uid, topic)
 
-	// practice extras
 	exec(`INSERT INTO question_options (user_id, question_id, position, body) VALUES ($1::uuid, $2::uuid, 1, 'VICTIM-MARKER option')`, uid, q)
 	exec(`INSERT INTO question_bookmarks (user_id, question_id) VALUES ($1::uuid, $2::uuid)`, uid, q)
 	coll := one(`INSERT INTO question_collections (user_id, name) VALUES ($1::uuid, 'VICTIM-MARKER set') RETURNING id::text`, uid)
 	exec(`INSERT INTO question_collection_items (user_id, collection_id, question_id) VALUES ($1::uuid, $2::uuid, $3::uuid)`, uid, coll, q)
 
-	// knowledge graph
 	n1 := one(`INSERT INTO knowledge_nodes (user_id, subject_id, topic_id, kind, title, origin, status) VALUES ($1::uuid, $2::uuid, $3::uuid, 'topic', 'VICTIM-MARKER node one', 'student', 'confirmed') RETURNING id::text`, uid, sub, topic)
 	n2 := one(`INSERT INTO knowledge_nodes (user_id, subject_id, kind, title, origin, status) VALUES ($1::uuid, $2::uuid, 'concept', 'VICTIM-MARKER node two', 'student', 'confirmed') RETURNING id::text`, uid, sub)
 	exec(`INSERT INTO knowledge_edges (user_id, from_id, to_id, kind, origin, status) VALUES ($1::uuid, $2::uuid, $3::uuid, 'REQUIRES', 'student', 'confirmed')`, uid, n1, n2)
 	exec(`INSERT INTO knowledge_links (user_id, node_id, question_id) VALUES ($1::uuid, $2::uuid, $3::uuid)`, uid, n1, q)
 
-	// previous-year papers
 	paper := one(`INSERT INTO pyq_papers (user_id, subject_id, title, exam_year) VALUES ($1::uuid, $2::uuid, 'VICTIM-MARKER paper', 2023) RETURNING id::text`, uid, sub)
 	exec(`INSERT INTO pyq_questions (user_id, paper_id, subject_id, position, prompt, kind, status) VALUES ($1::uuid, $2::uuid, $3::uuid, 1, 'VICTIM-MARKER pyq', 'short', 'confirmed')`, uid, paper, sub)
 
-	// document intelligence
 	exec(`INSERT INTO document_analyses (user_id, document_id, engine_version, status, doc_type, doc_type_method, doc_type_confidence, text_confidence) VALUES ($1::uuid, $2::uuid, 'v1', 'ready', 'syllabus', 'rules', 0.9, 0.9)`, uid, doc)
 	exec(`INSERT INTO document_pages (user_id, document_id, page_number, chars, confidence, method) VALUES ($1::uuid, $2::uuid, 1, 100, 0.9, 'text')`, uid, doc)
 	exec(`INSERT INTO document_extractions (user_id, document_id, kind, position, value, confidence, method) VALUES ($1::uuid, $2::uuid, 'heading', 1, 'VICTIM-MARKER heading', 0.8, 'rules')`, uid, doc)
@@ -645,7 +615,6 @@ func seedVictim(t *testing.T, ctx context.Context, pool *pgxpool.Pool, c client,
 	exec(`INSERT INTO document_originals (document_id, user_id, content, sha256) VALUES ($1::uuid, $2::uuid, 'VICTIM-MARKER original'::bytea, 'x')`, doc, uid)
 	exec(`INSERT INTO document_ocr_runs (user_id, document_id, pages, model) VALUES ($1::uuid, $2::uuid, 2, 'm')`, uid, doc)
 
-	// assistant
 	conv := one(`INSERT INTO assistant_conversations (user_id, title) VALUES ($1::uuid, 'VICTIM-MARKER chat') RETURNING id::text`, uid)
 	msg := one(`INSERT INTO assistant_messages (user_id, conversation_id, role, content) VALUES ($1::uuid, $2::uuid, 'assistant', 'VICTIM-MARKER answer') RETURNING id::text`, uid, conv)
 	chunk := one(`SELECT id::text FROM document_chunks WHERE user_id = $1::uuid LIMIT 1`, uid)
@@ -653,7 +622,6 @@ func seedVictim(t *testing.T, ctx context.Context, pool *pgxpool.Pool, c client,
 	exec(`INSERT INTO assistant_actions (user_id, conversation_id, message_id, kind, params, summary, status, expires_at) VALUES ($1::uuid, $2::uuid, $3::uuid, 'create_assignment', '{"title":"VICTIM-MARKER"}'::jsonb, 'VICTIM-MARKER action', 'proposed', now() + interval '10 minutes')`, uid, conv, msg)
 	exec(`INSERT INTO insights_ai_uses (user_id) VALUES ($1::uuid)`, uid)
 
-	// coding arena
 	prob := one(`INSERT INTO coding_problems (user_id, title, statement) VALUES ($1::uuid, 'VICTIM-MARKER problem', 'VICTIM-MARKER statement') RETURNING id::text`, uid)
 	exec(`INSERT INTO coding_tests (user_id, problem_id, position, input, expected_output) VALUES ($1::uuid, $2::uuid, 1, '1', '1')`, uid, prob)
 	subm := one(`INSERT INTO coding_submissions (user_id, problem_id, problem_title, kind, language, source, status, verdict) VALUES ($1::uuid, $2::uuid, 'VICTIM-MARKER problem', 'submit', 'python', 'print(1) # VICTIM-MARKER', 'done', 'wrong_answer') RETURNING id::text`, uid, prob)
@@ -662,19 +630,17 @@ func seedVictim(t *testing.T, ctx context.Context, pool *pgxpool.Pool, c client,
 	att := one(`SELECT id::text FROM question_attempts WHERE user_id = $1::uuid LIMIT 1`, uid)
 	exec(`INSERT INTO diagnosis_feedback (user_id, attempt_id, shown_category, shown_label, verdict, engine_version) VALUES ($1::uuid, $2::uuid, 'careless_slip', 'possible', 'agree', 'v1')`, uid, att)
 
-	// career
 	exec(`INSERT INTO dsa_items (user_id, title, topic) VALUES ($1::uuid, 'VICTIM-MARKER two sum', 'arrays')`, uid)
 	exec(`INSERT INTO projects (user_id, title) VALUES ($1::uuid, 'VICTIM-MARKER project')`, uid)
 	opp := one(`INSERT INTO opportunities (user_id, kind, title, source_label) VALUES ($1::uuid, 'internship', 'VICTIM-MARKER intern', 'x') RETURNING id::text`, uid)
 	exec(`INSERT INTO opportunity_events (user_id, opportunity_id, kind) VALUES ($1::uuid, $2::uuid, 'note')`, uid, opp)
 	exec(`INSERT INTO career_checklist (user_id, key, done_at) VALUES ($1::uuid, 'resume', now())`, uid)
 
-	// optimisation lab
 	exec(`INSERT INTO optlab_experiments (user_id, config, status) VALUES ($1::uuid, '{"note":"VICTIM-MARKER"}'::jsonb, 'queued')`, uid)
 
 	exec(`INSERT INTO assignments (user_id, subject_id, title, due_at) VALUES ($1::uuid, $2::uuid, 'VICTIM-MARKER assignment', now() + interval '3 days')`, uid, sub)
 	exec(`INSERT INTO assistant_consent (user_id) VALUES ($1::uuid) ON CONFLICT DO NOTHING`, uid)
-	// the victim was removed from a room that someone else owns
+
 	other := one(`INSERT INTO study_rooms (owner_id, title, visibility, invite_code) VALUES ($1::uuid, 'other room', 'private', upper(substr(md5(random()::text), 1, 10))) RETURNING id::text`, otherMember)
 	exec(`INSERT INTO room_members (room_id, user_id, role) VALUES ($1::uuid, $2::uuid, 'owner')`, other, otherMember)
 	exec(`INSERT INTO room_removed (room_id, user_id) VALUES ($1::uuid, $2::uuid)`, other, uid)

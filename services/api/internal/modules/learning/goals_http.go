@@ -13,10 +13,8 @@ import (
 
 const goalsStatement = "Goals are private to you. Only the target is saved; progress is counted from the topics, study sessions and practice answers you already have, so it cannot be typed in. It is not a prediction: nothing here says whether you will reach a goal."
 
-// WithAudit records changes to what is shared with a room.
 func (h *Handler) WithAudit(f audit.Func) *Handler { h.audit = f; return h }
 
-// WithGoals enables the goal routes. Without it the routes are not mounted.
 func (h *Handler) WithGoals(g GoalStore) *Handler { h.goals = g; return h }
 
 func (h *Handler) mountGoals(r chi.Router) {
@@ -76,7 +74,7 @@ func (h *Handler) goalsCreate(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, err)
 			return
 		}
-		if !found { // another student's subject looks the same as a missing one
+		if !found {
 			httpx.WriteError(w, httpx.Validation(map[string]string{"subject_id": "choose the subject this goal is about"}))
 			return
 		}
@@ -107,7 +105,6 @@ func (h *Handler) goalsCreate(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, v)
 }
 
-// goalsUpdate changes only the title, target and due date; the kind, subject and start date are fixed.
 func (h *Handler) goalsUpdate(w http.ResponseWriter, r *http.Request) {
 	uid, ok := h.uid(w, r)
 	if !ok {

@@ -27,12 +27,12 @@ func TestObjectiveMatchesHandComputation(t *testing.T) {
 		t.Fatalf("should be feasible: %v", v)
 	}
 	b := p.Evaluate(s)
-	// coverage 1, deadline 1, balance 1/(1+50/50)=0.5, switching 0 (X then Y), preference 1 (none set), revision 1
+
 	want := 0.35*1 + 0.25*1 + 0.15*0.5 + 0.10*0 + 0.10*1 + 0.05*1
 	if !near(b.Coverage, 1) || !near(b.Deadline, 1) || !near(b.Balance, 0.5) || !near(b.Switching, 0) || !near(b.Preference, 1) || !near(b.Revision, 1) || !near(b.Score, want) {
 		t.Fatalf("%+v want score %v", b, want)
 	}
-	// moving A after its deadline loses the deadline term; leaving B out loses half the coverage
+
 	late := Schedule{Sessions: []Session{{Task: 0, Day: 1, Start: 540, End: 590}}}
 	bl := p.Evaluate(late)
 	if !near(bl.Deadline, 0) || !near(bl.Coverage, 0.5) {
@@ -48,8 +48,8 @@ func TestPreferenceAndRevisionTerms(t *testing.T) {
 	p.Preferred = []planner.Interval{{Start: 600, End: 660}}
 	p.Tasks = append(p.Tasks, Task{ID: "Br", Subject: "Y", Minutes: 20, Priority: 0.5, DueDay: -1, RevisionOf: "B"})
 	s := Schedule{Sessions: []Session{
-		{Task: 1, Day: 0, Start: 600, End: 650}, // B fully preferred
-		{Task: 2, Day: 1, Start: 540, End: 560}, // revision the day after B: ok, outside preferred
+		{Task: 1, Day: 0, Start: 600, End: 650},
+		{Task: 2, Day: 1, Start: 540, End: 560},
 	}}
 	b := p.Evaluate(s)
 	if !near(b.Preference, 50.0/70.0) || !near(b.Revision, 1) {
@@ -83,14 +83,12 @@ func TestValidatorCatchesEveryHardConstraint(t *testing.T) {
 	if v := q.Violations(Schedule{Sessions: []Session{{Task: 0, Day: 0, Start: 540, End: 590}, {Task: 1, Day: 0, Start: 600, End: 650}}}); !strings.Contains(strings.Join(v, ";"), "daily limit") {
 		t.Fatalf("daily limit: %v", v)
 	}
-	q.Days[0].Used = 30 // minutes already studied count against the limit
+	q.Days[0].Used = 30
 	if v := q.Violations(Schedule{Sessions: []Session{{Task: 0, Day: 0, Start: 540, End: 590}}}); !strings.Contains(strings.Join(v, ";"), "daily limit") {
 		t.Fatalf("used minutes: %v", v)
 	}
 }
 
-// The decoder must produce a feasible schedule for ANY key vector, on every workload. This is the property
-// the whole comparison rests on, so it is tested with many random and extreme vectors.
 func TestDecoderIsAlwaysFeasible(t *testing.T) {
 	for _, w := range Workloads {
 		for seed := int64(1); seed <= 8; seed++ {
@@ -201,7 +199,7 @@ func TestSearchAlgorithmsRespectBudgetAndAreDeterministic(t *testing.T) {
 			t.Fatalf("%s: final curve point must equal the returned score", a.Name())
 		}
 	}
-	// a budget smaller than the population still works
+
 	for _, a := range []Algorithm{GA{}, PSO{}, GWO{}} {
 		if s := a.Solve(p, Budget{Evaluations: 10}, rand.New(rand.NewSource(1))); s.Evaluations != 10 {
 			t.Fatalf("%s tiny budget: %d", a.Name(), s.Evaluations)
@@ -233,7 +231,7 @@ func TestExperimentIsReproducibleAndPaired(t *testing.T) {
 	if !names["greedy"] || !names["greedy_edf"] || !names["ga"] || !names["random"] {
 		t.Fatalf("baselines must always run: %v", names)
 	}
-	if len(a.Paired) != 5 { // ga and random, each against two baselines, plus ga against random
+	if len(a.Paired) != 5 {
 		t.Fatalf("paired: %d", len(a.Paired))
 	}
 	for _, p := range a.Paired {
@@ -262,8 +260,6 @@ func TestSummarise(t *testing.T) {
 	}
 }
 
-// Sanity: on a smooth test function every search algorithm must beat random sampling at equal budget and get
-// close to the optimum. This checks the update rules independently of the scheduling problem.
 func TestSearchAlgorithmsOptimiseASphereFunction(t *testing.T) {
 	const dim, budget, seeds = 10, 3000, 8
 	target := make([]float64, dim)
@@ -320,7 +316,7 @@ func TestWeightPresetsChangeTheObjective(t *testing.T) {
 	if a.Results[0].Score.Mean == b.Results[0].Score.Mean && a.Results[len(a.Results)-1].Score.Mean == b.Results[len(b.Results)-1].Score.Mean {
 		t.Fatal("a different weighting should change the scores")
 	}
-	// component values do not depend on the weights, only the combined score does
+
 	if !near(a.Results[0].Coverage.Mean, b.Results[0].Coverage.Mean) {
 		t.Fatal("coverage itself must not change with weights")
 	}

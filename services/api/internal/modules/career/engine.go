@@ -7,7 +7,6 @@ import (
 	"time"
 )
 
-// Thresholds are rules of thumb chosen to be explainable, not tuned against placement outcomes.
 const (
 	deadlineSoonDays = 7
 	deadlineListDays = 30
@@ -16,8 +15,6 @@ const (
 	eventSoonDays    = 3
 	maxRecs          = 8
 )
-
-// ---- inputs ----
 
 type DSARow struct {
 	Topic, Status   string
@@ -39,11 +36,9 @@ type Snapshot struct {
 	DSA       []DSARow
 	Projects  []Project
 	Opps      []OppRow
-	Events    []EventRow // future online assessments and interviews
+	Events    []EventRow
 	Checklist map[string]bool
 }
-
-// ---- outputs ----
 
 type TopicStat struct {
 	Topic     string `json:"topic"`
@@ -57,7 +52,7 @@ type TopicStat struct {
 type DSAReport struct {
 	Total         int         `json:"total"`
 	Solved        int         `json:"solved"`
-	CoveredTopics int         `json:"covered_topics"` // topics with at least one solved problem
+	CoveredTopics int         `json:"covered_topics"`
 	Target        int         `json:"target_per_topic"`
 	Topics        []TopicStat `json:"topics"`
 }
@@ -76,7 +71,7 @@ type Due struct {
 	Kind         string    `json:"kind"`
 	Status       string    `json:"status"`
 	Deadline     time.Time `json:"deadline"`
-	DaysLeft     int       `json:"days_left"` // negative when overdue
+	DaysLeft     int       `json:"days_left"`
 }
 
 type FollowUp struct {
@@ -99,7 +94,7 @@ type UpcomingEvent struct {
 type OppReport struct {
 	Total     int             `json:"total"`
 	ByStatus  map[string]int  `json:"by_status"`
-	Open      int             `json:"open"` // saved, applying, applied or interview
+	Open      int             `json:"open"`
 	Deadlines []Due           `json:"deadlines"`
 	Overdue   []Due           `json:"overdue"`
 	FollowUps []FollowUp      `json:"follow_ups"`
@@ -112,7 +107,7 @@ type CheckItem struct {
 }
 
 type Action struct {
-	Type  string `json:"type"` // dsa | project | opportunity | opportunities | checklist
+	Type  string `json:"type"`
 	Topic string `json:"topic"`
 	ID    string `json:"id"`
 	Key   string `json:"key"`
@@ -151,7 +146,6 @@ func isOpen(s string) bool {
 	return s == "saved" || s == "applying" || s == "applied" || s == "interview"
 }
 
-// Analyse builds the placement overview. now is injected so tests are reproducible.
 func Analyse(s Snapshot, now time.Time) Report {
 	r := Report{GeneratedAt: now, Recommendations: []Rec{}, Checklist: []CheckItem{}}
 

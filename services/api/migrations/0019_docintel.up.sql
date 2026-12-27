@@ -1,6 +1,3 @@
--- Evolution Phase 5, slice A: document intelligence. Everything here is DERIVED from a student's own
--- document (documents.extracted_text) by a deterministic, versioned analysis, and every item carries
--- provenance (page, method) and a confidence. Nothing here is authoritative until the student confirms it.
 CREATE TABLE document_analyses (
     document_id       uuid PRIMARY KEY,
     user_id           uuid NOT NULL,
@@ -24,8 +21,8 @@ CREATE TABLE document_pages (
     page_number integer NOT NULL CHECK (page_number >= 1),
     chars       integer NOT NULL CHECK (chars >= 0),
     confidence  real NOT NULL CHECK (confidence BETWEEN 0 AND 1),
-    method      text NOT NULL,                     -- how the text was obtained, e.g. text_layer
-    flags       text[] NOT NULL DEFAULT '{}',      -- low_text, garbled, table_suspected, math_suspected, figure_suspected
+    method      text NOT NULL,
+    flags       text[] NOT NULL DEFAULT '{}',
     PRIMARY KEY (document_id, page_number),
     FOREIGN KEY (document_id, user_id) REFERENCES documents (id, user_id) ON DELETE CASCADE
 );
@@ -38,9 +35,9 @@ CREATE TABLE document_extractions (
     level          text NOT NULL DEFAULT '' CHECK (level IN ('', 'unit', 'topic', 'subtopic')),
     position       integer NOT NULL CHECK (position >= 0),
     parent_position integer,
-    label          text NOT NULL DEFAULT '',        -- metadata key (course_code, credits, year)
+    label          text NOT NULL DEFAULT '',
     value          text NOT NULL CHECK (char_length(value) BETWEEN 1 AND 300),
-    original_value text,                            -- set when the student corrected the value
+    original_value text,
     page_number    integer,
     confidence     real NOT NULL CHECK (confidence BETWEEN 0 AND 1),
     method         text NOT NULL,

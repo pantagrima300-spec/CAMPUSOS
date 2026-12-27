@@ -11,7 +11,7 @@ describe("pyq contracts", () => {
     expect(pyqPaperInputSchema.safeParse({ ...base, document_id: sub }).success).toBe(true);
     expect(pyqPaperInputSchema.safeParse({ ...base, document_id: sub, text: "1. x" }).success).toBe(false);
     expect(pyqPaperInputSchema.safeParse({ ...base, exam_year: 1980, text: "1. x" }).success).toBe(false);
-    expect(pyqPaperInputSchema.safeParse({ ...base, text: "é".repeat(70000) }).success).toBe(false); // 140 000 bytes
+    expect(pyqPaperInputSchema.safeParse({ ...base, text: "é".repeat(70000) }).success).toBe(false);
   });
 
   it("asks the student for the answer side when adding to the bank", () => {

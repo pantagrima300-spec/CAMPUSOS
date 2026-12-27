@@ -21,14 +21,12 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/catalog"
 )
 
-// Handler serves the rooms REST API and the read-only WebSocket event stream. Writes always go
-// through REST so each one is authorised the same way; the socket only pushes events.
 type Handler struct {
 	store    *PGStore
 	hub      *Hub
 	log      *slog.Logger
 	now      func() time.Time
-	origins  []string // host patterns accepted for the WebSocket handshake
+	origins  []string
 	chatLim  *limiters
 	joinLim  *limiters
 	writeLim *limiters
@@ -43,13 +41,11 @@ func NewHandler(store *PGStore, hub *Hub, log *slog.Logger, allowedOrigins []str
 	}
 	return &Handler{
 		store: store, hub: hub, log: log, now: time.Now, origins: patterns,
-		chatLim:  newLimiters(1, 5),    // 1 message per second, bursts of 5
-		joinLim:  newLimiters(0.2, 10), // invite-code guessing: about 12 a minute
-		writeLim: newLimiters(5, 20),   // room / task / resource writes
+		chatLim:  newLimiters(1, 5),
+		joinLim:  newLimiters(0.2, 10),
+		writeLim: newLimiters(5, 20),
 	}
 }
-
-// ---- small helpers ----
 
 type limiters struct {
 	mu  sync.Mutex
@@ -132,7 +128,6 @@ func (h *Handler) user(fn userFunc) http.HandlerFunc {
 	}
 }
 
-// roomFunc runs after membership has been proven; non-members and unknown ids both get 404.
 type roomFunc func(w http.ResponseWriter, r *http.Request, uid, roomID, role, status string)
 
 func (h *Handler) member(fn roomFunc) http.HandlerFunc {
@@ -151,7 +146,6 @@ func (h *Handler) member(fn roomFunc) http.HandlerFunc {
 	})
 }
 
-// openRoom additionally refuses writes to a closed room.
 func (h *Handler) openRoom(fn roomFunc) http.HandlerFunc {
 	return h.member(func(w http.ResponseWriter, r *http.Request, uid, id, role, status string) {
 		if status != "open" {
@@ -193,8 +187,6 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 	return true
 }
 
-// ---- routes ----
-
 func (h *Handler) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.Post("/", h.user(h.createRoom))
@@ -233,7 +225,6 @@ func (h *Handler) Routes() http.Handler {
 	return r
 }
 
-// BlockRoutes are mounted at /blocks.
 func (h *Handler) BlockRoutes() http.Handler {
 	r := chi.NewRouter()
 	r.Get("/", h.user(func(w http.ResponseWriter, r *http.Request, uid string) {
@@ -270,8 +261,6 @@ func (h *Handler) BlockRoutes() http.Handler {
 	}))
 	return r
 }
-
-// ---- rooms ----
 
 func (h *Handler) createRoom(w http.ResponseWriter, r *http.Request, uid string) {
 	if !h.writeLim.allow(uid) {
@@ -370,7 +359,7 @@ func (h *Handler) updateRoom(w http.ResponseWriter, r *http.Request, uid, id, ro
 		return
 	}
 	if in.Visibility != cur.Visibility && role != "owner" {
-		fail(w, ErrForbidden) // only the owner changes who can discover the room
+		fail(w, ErrForbidden)
 		return
 	}
 	if err := h.publish(id, func() (*Event, error) { return h.store.UpdateRoom(r.Context(), id, in) }); err != nil {
@@ -517,8 +506,6 @@ func (h *Handler) ticket(w http.ResponseWriter, _ *http.Request, uid, id, _, _ s
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"ticket": h.hub.IssueTicket(uid, id), "expires_in": int(ticketTTL.Seconds())})
 }
 
-// ---- tasks ----
-
 func (h *Handler) listTasks(w http.ResponseWriter, r *http.Request, _, id, _, _ string) {
 	ts, err := h.store.ListTasks(r.Context(), id)
 	if err != nil {
@@ -569,7 +556,7 @@ func (h *Handler) updateTask(w http.ResponseWriter, r *http.Request, uid, id, ro
 	if !ok {
 		return
 	}
-	// Decode into a map-like struct so "assigned_to": null (unassign) differs from "absent".
+
 	var raw map[string]any
 	if !decode(w, r, &raw) {
 		return
@@ -617,9 +604,7 @@ func (h *Handler) updateTask(w http.ResponseWriter, r *http.Request, uid, id, ro
 		httpx.WriteError(w, httpx.Validation(f))
 		return
 	}
-	// Anyone in the room can tick a task off. Renaming is for the task's creator and moderators.
-	// Assigning is for them too, except that anyone may claim an unassigned task for themselves
-	// or drop a task that is assigned to them.
+
 	privileged := creator || isMod(role)
 	claim := p.AssignSet && p.AssignedTo != nil && *p.AssignedTo == uid && cur.AssignedTo == nil
 	drop := p.AssignSet && p.AssignedTo == nil && cur.AssignedTo != nil && *cur.AssignedTo == uid
@@ -659,8 +644,6 @@ func (h *Handler) deleteTask(w http.ResponseWriter, r *http.Request, uid, id, ro
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-
-// ---- chat ----
 
 func (h *Handler) listMessages(w http.ResponseWriter, r *http.Request, uid, id, _, _ string) {
 	q := r.URL.Query()
@@ -740,8 +723,6 @@ func (h *Handler) deleteMessage(w http.ResponseWriter, r *http.Request, uid, id,
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---- timer ----
-
 func (h *Handler) getTimer(w http.ResponseWriter, r *http.Request, _, id, _, _ string) {
 	tr, err := h.store.GetTimer(r.Context(), id)
 	if err != nil {
@@ -772,8 +753,6 @@ func (h *Handler) postTimer(w http.ResponseWriter, r *http.Request, uid, id, _, 
 	}
 	httpx.WriteJSON(w, http.StatusOK, view)
 }
-
-// ---- resources ----
 
 func (h *Handler) listResources(w http.ResponseWriter, r *http.Request, _, id, _, _ string) {
 	rs, err := h.store.ListResources(r.Context(), id)
@@ -831,8 +810,6 @@ func (h *Handler) deleteResource(w http.ResponseWriter, r *http.Request, uid, id
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---- safety ----
-
 func (h *Handler) report(w http.ResponseWriter, r *http.Request, uid, id, _, _ string) {
 	if !h.writeLim.allow(uid) {
 		tooMany(w)
@@ -854,8 +831,6 @@ func (h *Handler) report(w http.ResponseWriter, r *http.Request, uid, id, _, _ s
 	httpx.WriteJSON(w, http.StatusCreated, map[string]string{"status": "received"})
 }
 
-// listReports shows a room's reports to its owner and moderators. CampusOS has no platform-wide
-// moderation team: reports reach the people who run the room, and that limit is documented.
 func (h *Handler) listReports(w http.ResponseWriter, r *http.Request, _, id, role, _ string) {
 	if !isMod(role) {
 		fail(w, ErrForbidden)
@@ -869,11 +844,6 @@ func (h *Handler) listReports(w http.ResponseWriter, r *http.Request, _, id, rol
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": rs})
 }
 
-// ---- WebSocket ----
-
-// Events upgrades to a read-only WebSocket. Authentication is a one-time ticket from
-// POST /rooms/{id}/ticket (so the access token never appears in a URL). Optional ?after=N
-// replays retained events with seq > N before live delivery.
 func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 	roomID := chi.URLParam(r, "id")
 	if !catalog.IsUUID(roomID) {
@@ -907,7 +877,7 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{OriginPatterns: h.origins})
 	if err != nil {
-		return // Accept has already replied
+		return
 	}
 	ws.SetReadLimit(512)
 	c := &conn{userID: uid, roomID: roomID, out: make(chan []byte, sendBuffer), blocked: blocked}
@@ -920,7 +890,7 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 		h.hub.remove(c)
 		h.hub.presence(roomID)
 	}()
-	rctx := ws.CloseRead(ctx) // clients never write; any data frame closes the socket
+	rctx := ws.CloseRead(ctx)
 	h.hub.presence(roomID)
 
 	if after >= 0 {

@@ -25,14 +25,14 @@ func TestSimulationIsReproducible(t *testing.T) {
 
 func TestEveryPolicySpendsTheSameBudget(t *testing.T) {
 	cfg := SimConfig{Topics: 3, QuestionsPerTopic: 4, Days: 10, PerDay: 4, Seed: 3}
-	// Accuracy is right/total, so total answers must be days x per-day for all policies: check via attempts.
+
 	for _, p := range Policies {
 		o := Simulate(cfg, p)
 		if o.Accuracy <= 0 || o.Accuracy > 1 {
 			t.Fatalf("%s accuracy %v", p, o.Accuracy)
 		}
 	}
-	// the adaptive picker never returns duplicates or out-of-range indices
+
 	qs := newBank(cfg, newRand(1))
 	for _, i := range pick(PolicyAdaptive, cfg, qs, simStart(), newRand(2)) {
 		if i < 0 || i >= len(qs) {
@@ -89,8 +89,6 @@ func TestScenarioComparisonsArePaired(t *testing.T) {
 	}
 }
 
-// With a lot of data the interval should contain the truth about 95% of the time. With a handful of
-// answers it does not (see docs/adaptive-evaluation.md), so only a loose floor is asserted there.
 func TestIntervalCoverage(t *testing.T) {
 	for _, p := range []float64{0.2, 0.5, 0.8} {
 		if c := IntervalCoverage(100, p, 4000, 11); c.Coverage < 0.92 || c.Coverage > 0.98 {

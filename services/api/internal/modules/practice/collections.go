@@ -60,7 +60,6 @@ func (h *Handler) updateCollection(w http.ResponseWriter, r *http.Request, uid s
 	h.writeCollections(w, r, uid, http.StatusOK)
 }
 
-// writeCollections replies with the refreshed list so a client needs no second request.
 func (h *Handler) writeCollections(w http.ResponseWriter, r *http.Request, uid string, status int) {
 	items, err := h.store.ListCollections(r.Context(), uid)
 	if err != nil {
@@ -113,8 +112,6 @@ func (h *Handler) questionCollections(w http.ResponseWriter, r *http.Request, ui
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"collection_ids": ids})
 }
 
-// hint returns one hint (1-based) for a question in the student's session. Hints are written to
-// nudge, not to give the answer away, so they are allowed before answering. Use is not recorded.
 func (h *Handler) hint(w http.ResponseWriter, r *http.Request, uid string) {
 	sid, ok := pathID(w, r, "id")
 	if !ok {

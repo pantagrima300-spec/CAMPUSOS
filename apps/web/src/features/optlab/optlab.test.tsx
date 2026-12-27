@@ -115,7 +115,7 @@ describe("Optimisation Research Lab", () => {
       await user.clear(f);
       await user.type(f, v);
     }
-    await user.click(screen.getByLabelText("pso")); // 3 algorithms: 20 x 5 x 3 x 5000 > 1,000,000
+    await user.click(screen.getByLabelText("pso"));
     await user.click(screen.getByRole("button", { name: "Run experiment" }));
     expect(await screen.findByText(/Too large/)).toBeInTheDocument();
     expect(api.count("POST /optlab/experiments")).toBe(0);

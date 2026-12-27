@@ -40,7 +40,7 @@ func (s *PGStore) CreateCollection(ctx context.Context, uid string, in Collectio
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('practice_collections:' || $1))`, uid); err != nil {
 		return "", err
 	}
@@ -82,7 +82,6 @@ func (s *PGStore) DeleteCollection(ctx context.Context, uid, id string) error {
 	return nil
 }
 
-// SetCollectionMember adds or removes a question. Both must belong to the student; adding twice is fine.
 func (s *PGStore) SetCollectionMember(ctx context.Context, uid, collectionID, questionID string, on bool) error {
 	var ok bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM question_collections WHERE user_id = $1::uuid AND id = $2::uuid)

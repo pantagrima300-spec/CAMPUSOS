@@ -27,7 +27,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// scanPDF builds a PDF of n pages whose content streams are empty: a "scan" with no text layer.
 func scanPDF(n int) []byte {
 	var b strings.Builder
 	var offs []int
@@ -57,7 +56,7 @@ func scanPDF(n int) []byte {
 type fakeOCR struct {
 	calls int
 	err   error
-	pages []string // reply pages; nil means one canned line per requested page
+	pages []string
 }
 
 func (f *fakeOCR) Transcribe(_ context.Context, pdf []byte, pages int) ([]string, string, error) {
@@ -102,7 +101,7 @@ func TestOCRAndOriginals(t *testing.T) {
 		}))
 	}
 	fake := &fakeOCR{}
-	ts, tsOff := build(fake), build(nil) // the second server has no OCR provider configured
+	ts, tsOff := build(fake), build(nil)
 	defer ts.Close()
 	defer tsOff.Close()
 	c := client{t: t, base: ts.URL + "/api/v1"}
@@ -150,9 +149,8 @@ func TestOCRAndOriginals(t *testing.T) {
 		_ = json.NewDecoder(resp.Body).Decode(&out)
 		return resp.StatusCode, out
 	}
-	doc := func(out map[string]any) map[string]any { return out } // the document fields sit at the top level next to "warning"
+	doc := func(out map[string]any) map[string]any { return out }
 
-	// ---- originals are kept ----
 	code, out := upload(tokA, "notes.txt", []byte("Mitochondria produce ATP through respiration. Chloroplasts run photosynthesis."))
 	if code != 201 || doc(out)["has_original"] != true || doc(out)["text_source"] != "extracted" || doc(out)["needs_ocr"] != false {
 		t.Fatalf("text upload: %d %v", code, out)
@@ -163,43 +161,39 @@ func TestOCRAndOriginals(t *testing.T) {
 		t.Fatalf("pdf upload: %d %v", code, out)
 	}
 
-	// ---- a scan is stored, not rejected, and says what it needs ----
 	code, out = upload(tokA, "scan.pdf", scanPDF(3))
 	d := doc(out)
 	if code != 201 || d["needs_ocr"] != true || d["chunk_count"] != 0.0 || d["page_count"] != 3.0 || d["has_original"] != true || !strings.Contains(str(out, "warning"), "OCR") {
 		t.Fatalf("scan upload: %d %v", code, out)
 	}
 	scanID := str(d, "id")
-	// an empty text file is still refused: only PDFs can wait for OCR
+
 	if code, _ = upload(tokA, "blank.txt", []byte("  \n ")); code != 422 {
 		t.Fatalf("blank text: %d", code)
 	}
 
-	// ---- OCR refusals send nothing anywhere ----
 	R := "/assistant/documents/" + scanID + "/reprocess"
 	body := map[string]any{"method": "ocr", "confirm_external": true}
-	call(c, 403, "POST", R, tokA, body) // no consent yet
+	call(c, 403, "POST", R, tokA, body)
 	call(c, 204, "PUT", "/assistant/consent", tokA, nil)
-	call(c, 422, "POST", R, tokA, map[string]any{"method": "ocr"}) // no explicit confirmation
+	call(c, 422, "POST", R, tokA, map[string]any{"method": "ocr"})
 	call(c, 204, "PUT", "/assistant/consent", tokB, nil)
-	call(c, 404, "POST", R, tokB, body)                                           // someone else's document looks missing
-	call(cOff, 503, "POST", R, tokA, body)                                        // no provider configured
-	call(c, 422, "POST", R, tokA, map[string]any{"method": "nonsense"})           // unknown method
-	call(c, 422, "POST", R, tokA, map[string]any{"method": "stored_text"})        // a scan has no text to re-chunk
-	call(c, 422, "POST", R, tokA, map[string]any{"method": "original"})           // still no text layer
-	call(c, 422, "POST", "/assistant/documents/"+textID+"/reprocess", tokA, body) // OCR is for PDFs only
+	call(c, 404, "POST", R, tokB, body)
+	call(cOff, 503, "POST", R, tokA, body)
+	call(c, 422, "POST", R, tokA, map[string]any{"method": "nonsense"})
+	call(c, 422, "POST", R, tokA, map[string]any{"method": "stored_text"})
+	call(c, 422, "POST", R, tokA, map[string]any{"method": "original"})
+	call(c, 422, "POST", "/assistant/documents/"+textID+"/reprocess", tokA, body)
 	if fake.calls != 0 {
 		t.Fatalf("the provider was called %d times by requests that must be refused", fake.calls)
 	}
 
-	// ---- a page limit ----
 	_, big := upload(tokA, "big.pdf", scanPDF(assistant.MaxOCRPages+1))
 	call(c, 422, "POST", "/assistant/documents/"+str(doc(big), "id")+"/reprocess", tokA, body)
 	if fake.calls != 0 {
 		t.Fatal("an over-long file must be refused before anything is sent")
 	}
 
-	// ---- a bad provider reply saves nothing ----
 	fake.err = assistant.ErrOCRBadReply
 	call(c, 502, "POST", R, tokA, body)
 	fake.err = nil
@@ -212,10 +206,9 @@ func TestOCRAndOriginals(t *testing.T) {
 		t.Fatalf("a failed run must not use quota: %d", runs)
 	}
 
-	// ---- success ----
 	res := call(c, 200, "POST", R, tokA, body)
 	d = doc(res)
-	if fake.calls != 2 /* the failed attempt above and this one */ || d["text_source"] != "ocr_vision" || d["needs_ocr"] != false || d["chunk_count"].(float64) < 1 || !strings.Contains(str(res, "warning"), "not checked") {
+	if fake.calls != 2 || d["text_source"] != "ocr_vision" || d["needs_ocr"] != false || d["chunk_count"].(float64) < 1 || !strings.Contains(str(res, "warning"), "not checked") {
 		t.Fatalf("ocr result: calls=%d %v", fake.calls, res)
 	}
 	chunks := call(c, 200, "GET", "/assistant/documents/"+scanID+"/chunks", tokA, nil)
@@ -232,20 +225,17 @@ func TestOCRAndOriginals(t *testing.T) {
 		t.Fatalf("OCR must be audited once, got %d", audits)
 	}
 
-	// ---- document analysis labels the pages as unverified OCR ----
 	an := call(c, 200, "POST", "/docintel/documents/"+scanID+"/analyse", tokA, nil)
 	b, _ := json.Marshal(an)
 	if !strings.Contains(string(b), `"ocr_vision"`) || !strings.Contains(string(b), "ocr_unverified") || !strings.Contains(string(b), `"needs_review"`) {
 		t.Fatalf("analysis of OCR text must say so and need review: %s", b)
 	}
 
-	// ---- reprocess from the original ----
 	if res = call(c, 200, "POST", "/assistant/documents/"+textID+"/reprocess", tokA, map[string]any{"method": "original"}); doc(res)["text_source"] != "extracted" {
 		t.Fatalf("reprocess from original: %v", res)
 	}
-	call(c, 200, "POST", "/assistant/documents/"+textID+"/reprocess", tokA, nil) // old clients: no body
+	call(c, 200, "POST", "/assistant/documents/"+textID+"/reprocess", tokA, nil)
 
-	// ---- the daily page limit ----
 	if _, err := pool.Exec(ctx, `INSERT INTO document_ocr_runs (user_id, document_id, pages, model) VALUES ($1::uuid, $2::uuid, $3, 'x')`, uidA, scanID, assistant.OCRDailyPages-4); err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +252,6 @@ func TestOCRAndOriginals(t *testing.T) {
 		t.Fatalf("status without a provider: %v", st)
 	}
 
-	// ---- deleting the document deletes the original and the log ----
 	call(c, 204, "DELETE", "/assistant/documents/"+scanID, tokA, nil)
 	var left int
 	_ = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM document_originals WHERE document_id = $1::uuid) + (SELECT count(*) FROM document_ocr_runs WHERE document_id = $1::uuid)`, scanID).Scan(&left)

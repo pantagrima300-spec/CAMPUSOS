@@ -178,12 +178,12 @@ func TestRunnerCancelAndShutdown(t *testing.T) {
 	r.Submit("b", optlab.Config{})
 	<-started
 	<-started
-	r.Cancel("a") // deleted by the student: base is alive, so nothing is recorded
+	r.Cancel("a")
 	time.Sleep(50 * time.Millisecond)
 	if s, _ := fs.get("a"); s != "running" {
 		t.Errorf("cancelled experiment should be left to the delete: %s", s)
 	}
-	stop() // server shutdown
+	stop()
 	r.Wait()
 	if s, m := fs.get("b"); s != "failed" || !strings.Contains(m, "server stopped") {
 		t.Errorf("shutdown: %s %s", s, m)

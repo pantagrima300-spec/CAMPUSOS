@@ -8,17 +8,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// GoalStore persists goals and measures their progress. Every statement filters by user_id.
 type GoalStore interface {
 	List(ctx context.Context, uid string) ([]Goal, error)
-	// SubjectTopics returns how many topics the subject has; found is false when it is not the user's subject.
+
 	SubjectTopics(ctx context.Context, uid, subjectID string) (n int, found bool, err error)
-	// Create stores the goal unless the user already has MaxGoals; ok is false in that case.
+
 	Create(ctx context.Context, uid string, g Goal) (out Goal, ok bool, err error)
 	Get(ctx context.Context, uid, id string) (Goal, bool, error)
 	Update(ctx context.Context, uid, id, title string, target int, due string) (Goal, bool, error)
 	Delete(ctx context.Context, uid, id string) (bool, error)
-	// Progress measures one goal from the student's own rows, as defined in GoalKinds.
+
 	Progress(ctx context.Context, uid string, g Goal) (int, error)
 }
 
@@ -66,7 +65,7 @@ SELECT (SELECT count(*) FROM topics t WHERE t.user_id = s.user_id AND t.subject_
 
 func (s *PGGoals) Create(ctx context.Context, uid string, g Goal) (Goal, bool, error) {
 	var id string
-	// The count check and the insert are one statement, so two quick requests cannot slip past the limit.
+
 	err := s.pool.QueryRow(ctx, `
 INSERT INTO learning_goals (user_id, kind, subject_id, title, target, start_date, due_date)
 SELECT $1::uuid, $2, $3::uuid, $4, $5, $6::date, $7::date

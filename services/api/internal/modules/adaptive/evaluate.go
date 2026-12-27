@@ -6,13 +6,8 @@ import (
 	"time"
 )
 
-// This file measures how well the engine's own signals hold up on a student's real history. Every figure
-// carries its sample size, small samples are labelled as such, and nothing here is a causal claim.
-
-// MinForVerdict is the number of scored answers below which no comparison is called.
 const MinForVerdict = 30
 
-// MinPerBin is the number of answers a confidence level needs before it is compared with the others.
 const MinPerBin = 5
 
 type CalBin struct {
@@ -25,14 +20,14 @@ type CalBin struct {
 }
 
 type Forecast struct {
-	N             int      `json:"n"`              // answers scored
-	Brier         *float64 `json:"brier"`          // topic estimate (lower is better)
-	BaselineBrier *float64 `json:"baseline_brier"` // the student's running overall accuracy
+	N             int      `json:"n"`
+	Brier         *float64 `json:"brier"`
+	BaselineBrier *float64 `json:"baseline_brier"`
 	Verdict       string   `json:"verdict"`
 }
 
 type ReviewTiming struct {
-	Repeats      int      `json:"repeats"` // answers to a question that had been answered before
+	Repeats      int      `json:"repeats"`
 	BeforeN      int      `json:"before_due_n"`
 	BeforeAcc    *float64 `json:"before_due_accuracy"`
 	AtOrAfterN   int      `json:"at_or_after_due_n"`
@@ -111,12 +106,10 @@ func ratio(c, n int) *float64 {
 	return &v
 }
 
-// Evaluate computes the student-level report from a snapshot (its histories must be filled in).
 func Evaluate(s Snapshot, now time.Time) Evaluation {
 	ev := events(s)
 	out := Evaluation{Statement: EvaluationStatement}
 
-	// ---- confidence calibration: does "very sure" go with more right answers than "guessing"? ----
 	bins := [3]CalBin{{Confidence: 1}, {Confidence: 2}, {Confidence: 3}}
 	withConf := 0
 	for _, e := range ev {
@@ -151,7 +144,6 @@ func Evaluate(s Snapshot, now time.Time) Evaluation {
 		out.CalibrationNote = "Your confidence does not track your accuracy yet (a higher rating did not always mean more right answers), so treat the confidence-based reasons with care."
 	}
 
-	// ---- walk-forward forecast: would the topic estimate have predicted each answer better than a flat guess? ----
 	type tally struct{ right, wrong float64 }
 	groups := map[string]*tally{}
 	var seen []event
@@ -164,7 +156,7 @@ func Evaluate(s Snapshot, now time.Time) Evaluation {
 			g = &tally{}
 			groups[e.group] = g
 		}
-		// decay the group's earlier answers to this answer's time
+
 		var r, w float64
 		for _, p := range seen {
 			if p.group != e.group {
@@ -211,7 +203,6 @@ func Evaluate(s Snapshot, now time.Time) Evaluation {
 		out.Forecast.Verdict = "The topic estimate did not predict your answers better than your overall accuracy alone."
 	}
 
-	// ---- do answers at or after the review date go worse than answers before it? ----
 	var bn, bc, an, ac int
 	for _, q := range s.Questions {
 		for k := 1; k < len(q.History); k++ {
@@ -232,7 +223,6 @@ func Evaluate(s Snapshot, now time.Time) Evaluation {
 	out.Reviews = ReviewTiming{Repeats: bn + an, BeforeN: bn, BeforeAcc: accOf(bc, bn), AtOrAfterN: an, AtOrAfterAcc: accOf(ac, an),
 		Note: "If the schedule is useful, repeats made after the review date should go somewhat worse than ones made before it. Repeats also differ in question and timing, so this is only a hint."}
 
-	// ---- coverage ----
 	cv := Coverage{Questions: len(s.Questions), Attempts: len(ev), AttemptsWithConf: withConf}
 	for _, q := range s.Questions {
 		if len(q.History) > 0 {
@@ -250,7 +240,6 @@ func Evaluate(s Snapshot, now time.Time) Evaluation {
 	}
 	out.Coverage = cv
 
-	// ---- descriptive trend ----
 	h := len(ev) / 2
 	count := func(es []event) (int, int) {
 		c := 0
@@ -265,7 +254,6 @@ func Evaluate(s Snapshot, now time.Time) Evaluation {
 	c2, n2 := count(ev[h:])
 	out.Trend = Trend{FirstN: n1, FirstAcc: accOf(c1, n1), SecondN: n2, SecondAcc: accOf(c2, n2)}
 
-	// ---- engagement ----
 	days := map[string]bool{}
 	for _, e := range ev {
 		days[e.at.UTC().Format("2006-01-02")] = true

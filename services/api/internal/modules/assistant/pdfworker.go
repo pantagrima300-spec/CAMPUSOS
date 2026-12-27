@@ -11,26 +11,6 @@ import (
 	"time"
 )
 
-// ---- PDF parsing in an isolated process ----
-//
-// The PDF library is third-party code that parses untrusted uploads in memory with no limits. A hostile file can
-// panic (recovered), loop, or inflate to gigabytes. Inside the API process none of that can be stopped, so the
-// parse runs in a separate `pdfworker` process that the API starts per request and kills on timeout:
-//
-//   - input: the PDF on stdin; the operation ("extract" or "count") as the only argument;
-//   - output: one JSON object on stdout (pages or a count, or an error kind), capped in size;
-//   - the child gets an empty environment (no secrets, no database URL), no stdin beyond the file, no network use;
-//   - the worker sets its own CPU and memory rlimits where the OS supports it (Linux), and is killed after
-//     pdfParseTimeout wherever it runs;
-//   - at most pdfParallel workers run at once.
-//
-// What this is not: it is not a sandbox. The worker runs as the same OS user, with the same filesystem and
-// network access as the API. It contains CPU, memory and crashes, not a compromise of the parser. A container
-// with no network and a read-only filesystem (or seccomp) would be needed for that; see docs/document-intelligence.md.
-//
-// When no worker path is configured the parse runs in the API process behind the same limits as far as they can
-// be applied (inflate budget, concurrency cap, timeout), which cannot stop a runaway parse.
-
 const (
 	pdfInflateBudget = 64 << 20
 	pdfParallel      = 2
@@ -38,7 +18,7 @@ const (
 )
 
 var (
-	pdfParseTimeout = 30 * time.Second // a variable so tests can shorten it
+	pdfParseTimeout = 30 * time.Second
 
 	ErrPDFTooComplex = errors.New("this PDF expands to too much data to read safely; export it again with lower image quality or split it")
 	ErrPDFBusy       = errors.New("the server is busy reading other documents; try again in a minute")
@@ -49,10 +29,8 @@ var (
 	pdfWorkerPath string
 )
 
-// SetPDFWorker sets the path of the pdfworker executable. Empty means "parse inside this process".
 func SetPDFWorker(path string) { pdfWorkerPath = path }
 
-// PDFWorkerConfigured reports whether parsing is isolated.
 func PDFWorkerConfigured() bool { return pdfWorkerPath != "" }
 
 type workerPage struct {
@@ -60,11 +38,10 @@ type workerPage struct {
 	Text string `json:"text"`
 }
 
-// workerReply is the whole protocol between the API and the worker.
 type workerReply struct {
 	Pages []workerPage `json:"pages,omitempty"`
 	Count int          `json:"count,omitempty"`
-	Kind  string       `json:"kind,omitempty"` // "", "too_complex", "too_big" or "error"
+	Kind  string       `json:"kind,omitempty"`
 	Msg   string       `json:"msg,omitempty"`
 }
 
@@ -84,8 +61,6 @@ func (r workerReply) err() error {
 	}
 }
 
-// computePDF does the actual parsing. It is what the worker process runs, and what runs in-process when no worker
-// is configured, so both paths behave the same.
 func computePDF(op string, data []byte) workerReply {
 	if err := checkInflateBudget(data, pdfInflateBudget); err != nil {
 		return workerReply{Kind: "too_complex"}
@@ -117,7 +92,6 @@ func computePDF(op string, data []byte) workerReply {
 	return workerReply{Kind: "error", Msg: "unknown operation"}
 }
 
-// RunPDFWorker is the entry point of the pdfworker program.
 func RunPDFWorker(op string, in io.Reader, out io.Writer) error {
 	data, err := io.ReadAll(io.LimitReader(in, MaxUploadBytes+1))
 	if err != nil {
@@ -142,7 +116,6 @@ func runPDF(op string, data []byte) (workerReply, error) {
 	return runWorker(pdfWorkerPath, op, data)
 }
 
-// runInProcess keeps the slot until the parse really ends, even when the caller gave up waiting.
 func runInProcess(op string, data []byte) (workerReply, error) {
 	res := make(chan workerReply, 1)
 	go func() {
@@ -185,9 +158,9 @@ func runWorker(path, op string, data []byte) (workerReply, error) {
 	cmd.WaitDelay = 2 * time.Second
 	if err := cmd.Run(); err != nil {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return workerReply{}, ErrPDFSlow // the process was killed
+			return workerReply{}, ErrPDFSlow
 		}
-		return workerReply{}, errPDFUnreadable // crashed, ran out of CPU or memory, or produced bad output
+		return workerReply{}, errPDFUnreadable
 	}
 	var r workerReply
 	if err := json.Unmarshal(out.buf.Bytes(), &r); err != nil {
@@ -196,8 +169,6 @@ func runWorker(path, op string, data []byte) (workerReply, error) {
 	return r, nil
 }
 
-// minimalEnv gives the child nothing from the API's environment (JWT secret, database URL, API keys). Windows
-// needs SystemRoot to start a process at all.
 func minimalEnv() []string {
 	if v := os.Getenv("SystemRoot"); v != "" {
 		return []string{"SystemRoot=" + v}

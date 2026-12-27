@@ -18,7 +18,7 @@ func job(lang, src string) Job {
 
 func TestDockerArgsKeepEveryIsolationFlag(t *testing.T) {
 	all := dockerArgs("n", langs["python"], job("python", "print(1)"))
-	flags := strings.Join(all[:len(all)-3], " ") // everything before the image, "sh", "-c" and the script
+	flags := strings.Join(all[:len(all)-3], " ")
 	args := flags
 	for _, want := range []string{
 		"--network none", "--memory 64m", "--memory-swap 64m", "--pids-limit 64", "--cap-drop ALL", "--security-opt no-new-privileges",
@@ -105,7 +105,7 @@ func TestServerRequiresTheToken(t *testing.T) {
 		w := httptest.NewRecorder()
 		h(w, r)
 		want := http.StatusUnauthorized
-		if auth == strings.Repeat("t", 32) { // the helper trims the Bearer prefix, a bare token also matches
+		if auth == strings.Repeat("t", 32) {
 			want = http.StatusOK
 		}
 		if w.Code != want {
@@ -129,8 +129,6 @@ func TestScriptPreservesTheExitCodeAndTimes(t *testing.T) {
 		}
 	}
 }
-
-// ---- real sandbox tests: need Docker and the language images (RUNNER_TEST_DOCKER=1) ----
 
 func realSandbox(t *testing.T) *Sandbox {
 	t.Helper()
@@ -183,19 +181,16 @@ func TestRealSandbox(t *testing.T) {
 	expect("memory bomb", run("python", "x=[]\nwhile True: x.append(bytearray(10_000_000))", "", 3000, 64), StatusMemoryLimit)
 	expect("output flood", run("python", "while True: print('x'*1000)", "", 5000, 64), StatusOutputLimit)
 
-	// fork bomb: the pids limit contains it; the job must end, not hang the host
 	r = run("python", "import os\nwhile True:\n    try: os.fork()\n    except OSError: pass", "", 2000, 64)
 	if r.Status == StatusOK || r.Status == StatusInternalError {
 		t.Errorf("fork bomb: %q", r.Status)
 	}
 
-	// no network
 	r = run("python", "import socket\ntry:\n    socket.create_connection(('1.1.1.1',53),timeout=2)\n    print('CONNECTED')\nexcept Exception as e:\n    print('blocked')", "", 5000, 64)
 	if strings.Contains(r.Stdout, "CONNECTED") || !strings.Contains(r.Stdout, "blocked") {
 		t.Errorf("network reachable: %q %q", r.Stdout, r.Stderr)
 	}
 
-	// read-only root and no host files
 	r = run("python", `import os
 for p in ('/etc/campusos_x','/usr/campusos_x','/campusos_x'):
     try:
@@ -206,13 +201,12 @@ print('uid',os.getuid())`, "", 3000, 64)
 	if strings.Contains(r.Stdout, "WROTE") || !strings.Contains(r.Stdout, "clean") || !strings.Contains(r.Stdout, "uid 65534") {
 		t.Errorf("filesystem/user: %q %q", r.Stdout, r.Stderr)
 	}
-	// exec from scratch is refused (noexec)
+
 	r = run("python", "import subprocess\nopen('/tmp/x','w').write('#!/bin/sh\\necho RAN')\nimport os\nos.chmod('/tmp/x',0o755)\ntry:\n    print(subprocess.run(['/tmp/x'],capture_output=True,text=True).stdout)\nexcept Exception as e:\n    print('refused')", "", 3000, 64)
 	if strings.Contains(r.Stdout, "RAN") {
 		t.Errorf("scratch is executable: %q", r.Stdout)
 	}
 
-	// no containers left behind
 	out, _ := exec.Command(sb.Docker, "ps", "-aq", "--filter", "label=campusos-runner=1").Output()
 	if strings.TrimSpace(string(out)) != "" {
 		t.Errorf("leftover containers: %s", out)

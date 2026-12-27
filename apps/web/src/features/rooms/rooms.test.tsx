@@ -8,7 +8,7 @@ import { setSession } from "../../lib/session";
 import { mockApi, session } from "../../test/mockApi";
 import { AuthProvider } from "../auth/AuthProvider";
 
-const ME = session().user.id; // u1
+const ME = session().user.id;
 const RID = "44444444-4444-4444-8444-444444444444";
 const profile = {
   user: session().user,
@@ -171,7 +171,6 @@ describe("Room page", () => {
     expect(screen.getByText("Focus time left")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Focus 25" })).not.toBeInTheDocument();
     expect(screen.getByText(/Only the owner and moderators control the timer/)).toBeInTheDocument();
-    // a pause pushed by the server freezes it for everyone
     const ws = await socket();
     ws.push({ seq: 8, type: "timer.updated", payload: { ...running, status: "paused", remaining_seconds: 600, ends_at: null } });
     expect(await screen.findByText("Focus paused")).toBeInTheDocument();

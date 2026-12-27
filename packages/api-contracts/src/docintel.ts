@@ -87,11 +87,6 @@ export const docItemPatchSchema = z.union([
 ]);
 export type DocItemPatch = z.infer<typeof docItemPatchSchema>;
 
-/**
- * Builds pasted-syllabus text from the items a student confirmed or corrected, in the shape the Knowledge
- * Graph importer reads: "Unit N: title" headings, topics at the left margin, subtopics indented. Suggested
- * and rejected items are never included.
- */
 export function buildOutlineText(items: DocItem[]): string {
   const keep = items
     .filter((i) => i.kind === "syllabus_item" && (i.status === "confirmed" || i.status === "corrected"))
@@ -105,5 +100,4 @@ export function buildOutlineText(items: DocItem[]): string {
     .join("\n");
 }
 
-/** Items still waiting for a decision, excluding headings (which are informational). */
 export const pendingCount = (items: DocItem[]): number => items.filter((i) => i.status === "suggested" && i.kind !== "heading").length;

@@ -116,7 +116,7 @@ describe("Availability", () => {
     const api = mockApi({ ...base, "GET /planner/settings": () => ({ body: settings }), "PUT /planner/settings": ({ body }) => ({ body }) });
     renderAt("/planner/availability");
     await screen.findByText("Monday 08:00–10:00");
-    await userEvent.click(screen.getByRole("button", { name: "Add window" })); // default Monday 17:00-19:00: valid
+    await userEvent.click(screen.getByRole("button", { name: "Add window" }));
     await userEvent.click(screen.getByRole("button", { name: "Save availability" }));
     await waitFor(() => expect(api.count("PUT /planner/settings")).toBe(1));
     const sent = api.calls.find((c) => c.key === "PUT /planner/settings")?.body as typeof settings;

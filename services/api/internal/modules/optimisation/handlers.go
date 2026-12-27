@@ -69,11 +69,9 @@ func id(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return v, true
 }
 
-// ---- meta ----
-
 type algoInfo struct {
 	Name        string `json:"name"`
-	Kind        string `json:"kind"` // baseline or search
+	Kind        string `json:"kind"`
 	Selectable  bool   `json:"selectable"`
 	Description string `json:"description"`
 }
@@ -123,8 +121,6 @@ func (h *Handler) meta(w http.ResponseWriter, _ *http.Request, _ string) {
 		Statement: "Results compare algorithms on generated weeks under our own objective. They do not show how any algorithm would perform for you, and they say nothing about learning outcomes.",
 	})
 }
-
-// ---- experiments ----
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request, uid string) {
 	items, err := h.store.List(r.Context(), uid)
@@ -187,8 +183,6 @@ func (h *Handler) remove(w http.ResponseWriter, r *http.Request, uid string) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---- export ----
-
 func (h *Handler) export(w http.ResponseWriter, r *http.Request, uid string) {
 	eid, ok := id(w, r)
 	if !ok {
@@ -232,8 +226,6 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request, uid string) {
 
 func f3(v float64) string { return strconv.FormatFloat(v, 'f', 4, 64) }
 
-// CSVRows renders one table of a report. Every cell is a number or one of our own algorithm and workload
-// names, so no cell can start with a spreadsheet formula character.
 func CSVRows(r optlab.Report, table string) ([][]string, bool) {
 	switch table {
 	case "results":

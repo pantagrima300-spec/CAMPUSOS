@@ -2,17 +2,13 @@ package assistant
 
 import "sort"
 
-// Hit is a retrieved chunk with its fused score.
 type Hit struct {
 	ChunkID string
 	Score   float64
 }
 
-const rrfK = 60 // standard reciprocal-rank-fusion constant
+const rrfK = 60
 
-// Fuse merges ranked lists of chunk ids (best first) with reciprocal rank fusion. It needs no
-// score calibration between keyword rank and vector distance, which are not comparable.
-// Ties break by chunk id so the result is deterministic.
 func Fuse(limit int, lists ...[]string) []Hit {
 	score := map[string]float64{}
 	for _, l := range lists {

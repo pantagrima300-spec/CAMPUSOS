@@ -9,8 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// ---- actions (PostgreSQL) ----
-
 func (s *PGStore) ListSubjectRefs(ctx context.Context, uid string) ([]SubjectRef, error) {
 	rows, err := s.pool.Query(ctx, `SELECT id::text, name FROM subjects WHERE user_id = $1 ORDER BY semester DESC, name LIMIT 60`, uid)
 	if err != nil {
@@ -70,7 +68,7 @@ func scanActionView(row interface{ Scan(...any) error }) (ActionView, string, er
 	if v.Fields == nil {
 		v.Fields = []ActionField{}
 	}
-	// A proposal that waited too long is shown as expired even if nothing has touched the row yet.
+
 	if v.Status == "proposed" && !v.ExpiresAt.After(time.Now()) {
 		v.Status = "expired"
 	}

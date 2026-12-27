@@ -1,6 +1,3 @@
--- Manual rollback for 0014_practice_advanced.up.sql (run newest first). Collections are dropped.
--- Questions of the new kinds (long, conceptual, interview) cannot exist under the old constraints, and
--- this script will NOT delete a student's data for you: it stops if any remain. Delete or export them first.
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM questions WHERE kind IN ('long', 'conceptual', 'interview')) THEN

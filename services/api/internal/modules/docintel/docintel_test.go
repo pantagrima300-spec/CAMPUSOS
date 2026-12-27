@@ -130,7 +130,7 @@ func TestAnalyseSyllabusStatusAndOverride(t *testing.T) {
 	if topics < 4 {
 		t.Fatalf("expected an outline, got %d items", topics)
 	}
-	// A student override to "other" suppresses the outline and keeps confidence 1.
+
 	b := Analyse([]string{text}, "text_layer", TypeOther)
 	if b.Class.Type != TypeOther || b.Class.Confidence != 1 {
 		t.Fatalf("%+v", b.Class)

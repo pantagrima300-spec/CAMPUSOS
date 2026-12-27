@@ -25,7 +25,7 @@ export async function logout(): Promise<void> {
   try {
     await http("/auth/logout", null, { method: "POST", body: {} });
   } finally {
-    setSession(null); // always forget the token locally, even if the request failed
+    setSession(null);
   }
 }
 

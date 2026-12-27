@@ -1,5 +1,3 @@
-// Package integration runs the real HTTP stack against a real PostgreSQL.
-// It needs a DISPOSABLE database in TEST_DATABASE_URL and is skipped otherwise.
 package integration
 
 import (
@@ -82,7 +80,7 @@ func TestIdentityEndToEnd(t *testing.T) {
 
 	secret := []byte("integration-test-secret-0123456789")
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	// Grace window off so reuse detection is deterministic in this test.
+
 	svc, err := auth.NewService(auth.NewPGStore(pool, log).WithReuseGrace(0), auth.NewTokenIssuer(secret, time.Minute), time.Minute, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +102,6 @@ func TestIdentityEndToEnd(t *testing.T) {
 		_, _ = pool.Exec(ctx, `DELETE FROM universities WHERE slug LIKE $1`, "it-uni-"+suffix+"%")
 	})
 
-	// --- register / duplicate / login ---
 	code, a := c.do("POST", "/auth/register", "", map[string]any{"email": emailA, "password": "a-long-enough-password", "display_name": "Alice"})
 	if code != 201 {
 		t.Fatalf("register A: %d %v", code, a)
@@ -121,13 +118,11 @@ func TestIdentityEndToEnd(t *testing.T) {
 	}
 	tokA, tokB := str(a, "access_token"), str(b, "access_token")
 
-	// --- profile starts without a workspace ---
 	code, me := c.do("GET", "/me", tokA, nil)
 	if code != 200 || me["workspace"] != nil || str(me, "user", "email") != emailA {
 		t.Fatalf("me: %d %v", code, me)
 	}
 
-	// --- catalog: student adds a university, department, programme ---
 	code, uni := c.do("POST", "/universities", tokA, map[string]any{"name": "IT Uni " + suffix})
 	if code != 201 || uni["verified"] != false || str(uni, "source") != "student" {
 		t.Fatalf("create university: %d %v", code, uni)
@@ -147,33 +142,29 @@ func TestIdentityEndToEnd(t *testing.T) {
 	}
 	progID := str(prog, "id")
 
-	// A second, unrelated university with its own department.
 	_, uni2 := c.do("POST", "/universities", tokA, map[string]any{"name": "IT Uni " + suffix + " Other"})
 	_, dept2 := c.do("POST", "/universities/"+str(uni2, "id")+"/departments", tokA, map[string]any{"name": "ECE"})
 
-	// --- onboarding ---
 	ws := map[string]any{"university_id": uniID, "department_id": deptID, "programme_id": progID, "semester": 4, "academic_year": "2025-26"}
 	if code, out := c.do("PUT", "/me/workspace", tokA, ws); code != 200 || str(out, "workspace", "programme", "name") != "BTech" {
 		t.Fatalf("save workspace: %d %v", code, out)
 	}
-	// Department from a different university must be rejected by the composite FK.
+
 	bad := map[string]any{"university_id": uniID, "department_id": str(dept2, "id"), "semester": 4, "academic_year": "2025-26"}
 	if code, _ := c.do("PUT", "/me/workspace", tokA, bad); code != 422 {
 		t.Fatalf("mismatched department must be 422, got %d", code)
 	}
-	// Programme that is not in the chosen department must be rejected.
+
 	_, prog2 := c.do("POST", "/departments/"+str(dept2, "id")+"/programmes", tokA, map[string]any{"name": "BTech"})
 	bad = map[string]any{"university_id": uniID, "department_id": deptID, "programme_id": str(prog2, "id"), "semester": 4, "academic_year": "2025-26"}
 	if code, _ := c.do("PUT", "/me/workspace", tokA, bad); code != 422 {
 		t.Fatalf("mismatched programme must be 422, got %d", code)
 	}
 
-	// --- isolation: B must not see A's workspace ---
 	if code, out := c.do("GET", "/me", tokB, nil); code != 200 || out["workspace"] != nil || str(out, "user", "email") != emailB {
 		t.Fatalf("user B sees wrong data: %d %v", code, out)
 	}
 
-	// --- refresh rotation, reuse detection, logout (mobile style: token in body) ---
 	_, s0 := c.do("POST", "/auth/login", "", map[string]any{"email": emailA, "password": "a-long-enough-password"})
 	rt0 := str(s0, "refresh_token")
 	code, s1 := c.do("POST", "/auth/refresh", "", map[string]any{"refresh_token": rt0})
@@ -195,7 +186,6 @@ func TestIdentityEndToEnd(t *testing.T) {
 		t.Fatalf("token usable after logout: %d", code)
 	}
 
-	// --- audit trail exists and contains no secrets ---
 	var n int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_log a JOIN users u ON u.id = a.user_id WHERE u.email = $1`, emailA).Scan(&n); err != nil || n < 3 {
 		t.Fatalf("expected audit rows for user A, got %d (%v)", n, err)

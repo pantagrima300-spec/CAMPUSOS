@@ -8,16 +8,6 @@ import (
 	"time"
 )
 
-// Offline simulation harness. EVERYTHING HERE IS SIMULATED: students are generated from a forgetting model
-// that we wrote. It can show that the code behaves as designed and how policies compare *inside that model*;
-// it cannot show that anything works for real learners, and results depend on the assumptions below.
-//
-// Model: each question has a stability S (days). The chance of answering correctly after a gap of t days is
-// guess + (1-guess)·exp(-t/S) (guess 0.25); a never-seen question is answered at the guess rate. After every
-// answer the student sees the solution and S grows (x2 if right, x1.2 if wrong). Confidence follows the true
-// chance with noise. Topics differ in how easily they are retained (S0 base from 1 to 4 days).
-
-// SimConfig describes one scenario. The same Seed always gives the same result.
 type SimConfig struct {
 	Topics, QuestionsPerTopic int
 	Days, PerDay              int
@@ -52,11 +42,10 @@ const (
 
 var Policies = []Policy{PolicyRandom, PolicyOldest, PolicyAdaptive}
 
-// SimOutcome is what one simulated student ends up with under one policy.
 type SimOutcome struct {
-	Retention float64 // mean true recall chance over all questions on the last day
-	Attempted float64 // share of questions answered at least once
-	Accuracy  float64 // share of answers that were right
+	Retention float64
+	Attempted float64
+	Accuracy  float64
 }
 
 func newRand(seed int64) *rand.Rand { return rand.New(rand.NewSource(seed)) }
@@ -130,7 +119,7 @@ func pick(p Policy, cfg SimConfig, qs []*simQ, now time.Time, r *rand.Rand) []in
 		out = append(out, n)
 		chosen[n] = true
 	}
-	// Top up with the least recently practised so every policy spends the same daily budget.
+
 	for _, i := range oldest() {
 		if len(out) >= cfg.PerDay {
 			break
@@ -142,11 +131,10 @@ func pick(p Policy, cfg SimConfig, qs []*simQ, now time.Time, r *rand.Rand) []in
 	return out
 }
 
-// Simulate runs one student for cfg.Days under a policy. All policies see the same bank for a given seed.
 func Simulate(cfg SimConfig, p Policy) SimOutcome {
 	bankR := rand.New(rand.NewSource(cfg.Seed))
 	qs := newBank(cfg, bankR)
-	r := rand.New(rand.NewSource(cfg.Seed*7919 + 13)) // answer noise and random picks
+	r := rand.New(rand.NewSource(cfg.Seed*7919 + 13))
 	start := simStart()
 	right, total := 0, 0
 	for d := 0; d < cfg.Days; d++ {
@@ -193,21 +181,18 @@ func Simulate(cfg SimConfig, p Policy) SimOutcome {
 	return o
 }
 
-// ---- summary statistics ----
-
 type Stat struct {
 	N        int     `json:"n"`
 	Mean     float64 `json:"mean"`
 	SD       float64 `json:"sd"`
 	CILow    float64 `json:"ci_low"`
 	CIHigh   float64 `json:"ci_high"`
-	Wins     int     `json:"wins,omitempty"` // for paired differences: seeds where the difference was > 0
+	Wins     int     `json:"wins,omitempty"`
 	Positive bool    `json:"-"`
 }
 
 var tCrit = map[int]float64{4: 2.776, 9: 2.262, 14: 2.145, 19: 2.093, 24: 2.064, 29: 2.045, 39: 2.023, 49: 2.009, 99: 1.984}
 
-// tValue is the two-sided 95% Student-t critical value for df degrees of freedom (table, nearest lower entry).
 func tValue(df int) float64 {
 	best, v := 0, 1.96
 	for d, c := range tCrit {
@@ -256,7 +241,7 @@ type PolicyResult struct {
 
 type Comparison struct {
 	Versus Policy `json:"versus"`
-	Diff   Stat   `json:"retention_difference"` // adaptive minus the other, paired by seed
+	Diff   Stat   `json:"retention_difference"`
 }
 
 type ScenarioResult struct {
@@ -266,7 +251,6 @@ type ScenarioResult struct {
 	Comparisons []Comparison   `json:"comparisons"`
 }
 
-// RunScenario runs seeds 1..seeds for every policy.
 func RunScenario(cfg SimConfig, seeds int) ScenarioResult {
 	res := ScenarioResult{Config: cfg, Seeds: seeds}
 	by := map[Policy][]SimOutcome{}
@@ -300,8 +284,6 @@ func RunScenario(cfg SimConfig, seeds int) ScenarioResult {
 	return res
 }
 
-// ---- interval coverage on known truth ----
-
 type CoverageRow struct {
 	N        int     `json:"n"`
 	P        float64 `json:"true_p"`
@@ -310,8 +292,6 @@ type CoverageRow struct {
 	Width    float64 `json:"mean_width"`
 }
 
-// IntervalCoverage draws n answers with a fixed true chance p, builds the topic-estimate interval, and
-// counts how often it contains p. A 95% interval should contain it about 95% of the time.
 func IntervalCoverage(n int, p float64, trials int, seed int64) CoverageRow {
 	r := rand.New(rand.NewSource(seed))
 	hit := 0

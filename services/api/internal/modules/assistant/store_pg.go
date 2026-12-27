@@ -14,7 +14,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PGStore filters every statement by user_id; ids alone never address a row.
 type PGStore struct{ pool *pgxpool.Pool }
 
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
@@ -30,7 +29,6 @@ func mapErr(err error) error {
 	return err
 }
 
-// vectorLiteral renders a vector in pgvector's text format, so no extra driver package is needed.
 func vectorLiteral(v []float32) string {
 	var b strings.Builder
 	b.WriteByte('[')
@@ -51,8 +49,6 @@ func nullStr(s string) *string {
 	return &s
 }
 
-// ---- consent ----
-
 func (s *PGStore) Consent(ctx context.Context, uid string) (bool, error) {
 	var ok bool
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM assistant_consent WHERE user_id = $1)`, uid).Scan(&ok)
@@ -67,8 +63,6 @@ func (s *PGStore) SetConsent(ctx context.Context, uid string, on bool) error {
 	_, err := s.pool.Exec(ctx, `DELETE FROM assistant_consent WHERE user_id = $1`, uid)
 	return err
 }
-
-// ---- documents ----
 
 const docCols = `d.id::text, d.title, d.filename, d.mime_type, d.size_bytes, d.subject_id::text, d.page_count,
  d.chunk_count, d.embedding_model, d.created_at, d.text_source, d.needs_ocr,
@@ -117,7 +111,7 @@ func (s *PGStore) CreateDocument(ctx context.Context, uid string, d NewDocument)
 	if err != nil {
 		return Document{}, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var id string
 	err = tx.QueryRow(ctx, `
 INSERT INTO documents (user_id, subject_id, title, filename, mime_type, size_bytes, page_count, chunk_count, extracted_text, embedding_model, needs_ocr)
@@ -185,13 +179,12 @@ func (s *PGStore) ReplaceChunks(ctx context.Context, uid, id, model string, chun
 	if err != nil {
 		return Document{}, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var locked string
 	if err := tx.QueryRow(ctx, `SELECT id::text FROM documents WHERE user_id = $1 AND id = $2 FOR UPDATE`, uid, id).Scan(&locked); err != nil {
 		return Document{}, mapErr(err)
 	}
-	// Deleting the old chunks also deletes message sources that cited them: a source can only point
-	// at text that still exists, never at a chunk that has since changed.
+
 	if _, err := tx.Exec(ctx, `DELETE FROM document_chunks WHERE user_id = $1 AND document_id = $2`, uid, id); err != nil {
 		return Document{}, err
 	}
@@ -208,7 +201,6 @@ func (s *PGStore) ReplaceChunks(ctx context.Context, uid, id, model string, chun
 	return s.GetDocument(ctx, uid, id)
 }
 
-// ErrNoOriginal means the document was uploaded before originals were kept.
 var ErrNoOriginal = errors.New("original file not stored")
 
 func (s *PGStore) Original(ctx context.Context, uid, id string) ([]byte, string, error) {
@@ -230,7 +222,7 @@ func (s *PGStore) ReplaceText(ctx context.Context, uid, id string, t TextReplace
 	if err != nil {
 		return Document{}, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var locked string
 	if err := tx.QueryRow(ctx, `SELECT id::text FROM documents WHERE user_id = $1 AND id = $2 FOR UPDATE`, uid, id).Scan(&locked); err != nil {
 		return Document{}, mapErr(err)
@@ -246,7 +238,7 @@ func (s *PGStore) ReplaceText(ctx context.Context, uid, id string, t TextReplace
 		uid, id, t.Text, t.Source, len(t.Chunks), t.PageCount, nullStr(t.EmbeddingModel)); err != nil {
 		return Document{}, err
 	}
-	// Earlier analysis was of different text: drop it so the student re-runs it rather than review stale items.
+
 	for _, q := range []string{`DELETE FROM document_extractions WHERE user_id = $1 AND document_id = $2`, `DELETE FROM document_pages WHERE user_id = $1 AND document_id = $2`, `DELETE FROM document_analyses WHERE user_id = $1 AND document_id = $2`} {
 		if _, err := tx.Exec(ctx, q, uid, id); err != nil {
 			return Document{}, err
@@ -314,12 +306,6 @@ func (s *PGStore) OwnedDocuments(ctx context.Context, uid string, ids []string) 
 	return n, err
 }
 
-// ---- retrieval ----
-
-// VectorSearch returns chunks by cosine similarity. Nearest-neighbour search always returns
-// something, so minSim (cosine similarity, 0 = off) is the only way to say "nothing is close enough".
-// Useful values depend on the embedding model: calibrate it on your own documents.
-
 func (s *PGStore) idList(ctx context.Context, sql string, args ...any) ([]string, error) {
 	rows, err := s.pool.Query(ctx, sql, args...)
 	if err != nil {
@@ -337,8 +323,6 @@ func (s *PGStore) idList(ctx context.Context, sql string, args ...any) ([]string
 	return out, rows.Err()
 }
 
-// KeywordSearch ranks chunks by full-text match using OR semantics: a natural-language question
-// rarely has every word in one chunk, so requiring all of them (the default AND) would find nothing.
 func (s *PGStore) KeywordSearch(ctx context.Context, uid string, docIDs []string, query string, limit int) ([]string, error) {
 	return s.idList(ctx, `
 WITH q AS (
@@ -362,8 +346,6 @@ ORDER BY c.embedding <=> $5::vector, c.id
 LIMIT $7`, uid, nilIfEmpty(docIDs), model, len(vec), vectorLiteral(vec), minSim, limit)
 }
 
-// OrderedChunkIDs lists chunks in reading order (document, then position), for modes that read
-// material instead of searching it.
 func (s *PGStore) OrderedChunkIDs(ctx context.Context, uid string, docIDs []string, limit int) ([]string, error) {
 	return s.idList(ctx, `
 SELECT c.id::text
@@ -398,8 +380,6 @@ func nilIfEmpty(ids []string) any {
 	}
 	return ids
 }
-
-// ---- conversations and messages ----
 
 func (s *PGStore) CreateConversation(ctx context.Context, uid, title string) (Conversation, error) {
 	var c Conversation
@@ -529,7 +509,7 @@ func (s *PGStore) AddMessage(ctx context.Context, uid string, m NewMessage, sour
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var id string
 	var in, out *int
 	if m.Role == "assistant" {

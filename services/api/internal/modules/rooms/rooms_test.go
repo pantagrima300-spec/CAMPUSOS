@@ -25,7 +25,7 @@ func TestTimerLifecycle(t *testing.T) {
 	if v := run.View(t0.Add(10 * time.Second)); v.Status != "running" || v.RemainingSeconds != 25*60-10 {
 		t.Fatalf("running view: %+v", v)
 	}
-	// pause keeps exactly the remaining time, however long the pause lasts
+
 	paused, err := Apply(run, TimerAction{Action: "pause"}, t0.Add(10*time.Second))
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestTimerLifecycle(t *testing.T) {
 	if got := again.EndsAt.Sub(resumeAt); got != time.Duration(25*60-10)*time.Second {
 		t.Fatalf("resume end offset %v", got)
 	}
-	// it finishes on its own, and a finished timer cannot be paused or resumed
+
 	end := *again.EndsAt
 	if v := again.View(end); v.Status != "finished" || v.RemainingSeconds != 0 {
 		t.Fatalf("finished view: %+v", v)
@@ -57,7 +57,7 @@ func TestTimerLifecycle(t *testing.T) {
 	if r, err := Apply(again, TimerAction{Action: "reset"}, end); err != nil || r.Status != "idle" || r.EndsAt != nil || r.RemainingSeconds != nil {
 		t.Fatalf("reset: %+v %v", r, err)
 	}
-	// a new start works from any state and switches phase
+
 	if r, err := Apply(paused, TimerAction{Action: "start", Phase: "break", Minutes: 5}, t0); err != nil || r.Phase != "break" || r.DurationSeconds != 300 {
 		t.Fatalf("start from paused: %+v %v", r, err)
 	}
@@ -80,7 +80,7 @@ func TestTimerRemainingNeverNegativeOrGrows(t *testing.T) {
 			}
 			_ = last
 		}
-		// pause then resume preserves remaining to the second regardless of the gap
+
 		pauseAt := t0.Add(time.Duration(rng.Intn(mins*60)) * time.Second)
 		before := run.View(pauseAt).RemainingSeconds
 		if before == 0 {
@@ -242,13 +242,13 @@ func TestHubBroadcastIsolationBlocksAndSlowConsumers(t *testing.T) {
 	if len(other.out) != 0 {
 		t.Fatal("events leaked into another room")
 	}
-	// unblocking applies to live connections
+
 	h.SetBlocked("b", "a", false)
 	h.broadcast("room1", Event{Seq: 3, Type: "message.created", SenderID: "a"})
 	if len(b.out) != 2 {
 		t.Fatal("unblock did not apply")
 	}
-	// a consumer that never reads is dropped rather than blocking everyone else
+
 	slow, closed := newConn(h, "s", "room1")
 	h.add(slow)
 	for i := 0; i < 5; i++ {

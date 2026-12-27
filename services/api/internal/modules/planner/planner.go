@@ -24,8 +24,6 @@ var (
 	sessionStatuses = map[string]bool{"planned": true, "done": true, "skipped": true}
 )
 
-// ---- types ----
-
 type Topic struct {
 	ID               string    `json:"id"`
 	SubjectID        string    `json:"subject_id"`
@@ -35,7 +33,7 @@ type Topic struct {
 	Status           string    `json:"status"`
 	StudiedMinutes   int       `json:"studied_minutes"`
 	LastStudiedOn    *string   `json:"last_studied_on"`
-	Priority         *Priority `json:"priority"` // null for finished topics
+	Priority         *Priority `json:"priority"`
 }
 
 type TopicInput struct {
@@ -51,7 +49,6 @@ type TopicUpdate struct {
 	EstimatedMinutes int    `json:"estimated_minutes"`
 }
 
-// TopicState is a topic plus everything scoring and scheduling need.
 type TopicState struct {
 	Topic
 	SubjectName    string
@@ -59,8 +56,8 @@ type TopicState struct {
 	LastStudied    *time.Time
 	NextDue        *time.Time
 	NextExam       *time.Time
-	PlannedInRange int // planned minutes inside the week being (re)generated or viewed
-	PlannedOutside int // planned minutes elsewhere
+	PlannedInRange int
+	PlannedOutside int
 }
 
 type Window struct {
@@ -103,15 +100,14 @@ type PlanView struct {
 	Sessions          []Session          `json:"sessions"`
 	Unscheduled       []UnscheduledTopic `json:"unscheduled"`
 	NeedsAvailability bool               `json:"needs_availability"`
-	Weights           map[string]float64 `json:"weights"` // the scoring weights in force, for transparency
+	Weights           map[string]float64 `json:"weights"`
 }
 
 type ImportResult struct {
 	Created int `json:"created"`
-	Skipped int `json:"skipped"` // duplicates, overlong lines and anything beyond the cap
+	Skipped int `json:"skipped"`
 }
 
-// Store is implemented by PGStore.
 type Store interface {
 	TopicStates(ctx context.Context, uid, subjectID, rangeStart, rangeEnd string) ([]TopicState, error)
 	CreateTopic(ctx context.Context, uid string, in TopicInput) (string, error)
@@ -120,15 +116,13 @@ type Store interface {
 	DeleteTopic(ctx context.Context, uid, id string) error
 	ImportTopics(ctx context.Context, uid, subjectID string, titles []string) (created int, err error)
 
-	GetSettings(ctx context.Context, uid string) (SettingsDTO, bool, error) // configured = a row or windows exist
+	GetSettings(ctx context.Context, uid string) (SettingsDTO, bool, error)
 	PutSettings(ctx context.Context, uid string, s SettingsDTO) error
 	ClassIntervals(ctx context.Context, uid string) (map[int][]Interval, error)
 	SessionsInRange(ctx context.Context, uid, start, end string) ([]Session, error)
 	ReplacePlanned(ctx context.Context, uid, start, end string, placed []Placed) error
 	SetSessionStatus(ctx context.Context, uid, id, status string) (Session, error)
 }
-
-// ---- validation ----
 
 func (in *TopicInput) Normalise() {
 	in.Title = strings.Join(strings.Fields(in.Title), " ")
@@ -171,7 +165,6 @@ func (in TopicUpdate) Validate() map[string]string {
 	return f
 }
 
-// Validate checks limits and windows. Windows may not overlap within a day.
 func (s SettingsDTO) Validate() map[string]string {
 	f := map[string]string{}
 	if s.MaxMinutesPerDay < 30 || s.MaxMinutesPerDay > 720 {
@@ -220,8 +213,6 @@ func (s SettingsDTO) Validate() map[string]string {
 	}
 	return f
 }
-
-// ---- HTTP ----
 
 type Handler struct {
 	store   Store

@@ -102,14 +102,11 @@ func TestAdaptiveNextAndConfidence(t *testing.T) {
 	p1, p2, p3 := mk("pointer one", pointers), mk("pointer two", pointers), mk("pointer three", pointers)
 	a1, loose := mk("array one", arrays), mk("loose one", "")
 
-	// Before any answers: everything is unseen, but the array question waits on its prerequisite only once
-	// that prerequisite has enough evidence, so nothing is held back yet.
 	first := call(200, "GET", "/adaptive/next?subject_id="+sub+"&limit=10", tokA, nil)
 	if n := len(list2(first, "items")); n != 5 || first["considered"] != 5.0 || str(first, "statement") == "" {
 		t.Fatalf("fresh bank: %v", first)
 	}
 
-	// Answer the three pointer questions wrong; the first with high confidence.
 	sess := str(call(201, "POST", "/practice/sessions", tokA, map[string]any{"subject_id": sub, "count": 10, "unit": ""}), "id")
 	ans := func(want int, qid string, conf any) map[string]any {
 		body := map[string]any{"question_id": qid, "self_correct": false, "seconds": 5}
@@ -156,14 +153,12 @@ func TestAdaptiveNextAndConfidence(t *testing.T) {
 		t.Fatalf("reasons: %v", first0)
 	}
 
-	// A session built from the recommendations keeps their order and only holds the user's questions.
 	s := call(201, "POST", "/adaptive/session", tokA, map[string]any{"subject_id": sub, "limit": 3})
 	qs := objs(call(200, "GET", "/practice/sessions/"+str(s, "session_id"), tokA, nil), "questions")
 	if len(qs) != 3 || str(qs[0], "id") != p1 {
 		t.Fatalf("adaptive session: %v", qs)
 	}
 
-	// validation and isolation
 	call(422, "GET", "/adaptive/next?limit=0", tokA, nil)
 	call(422, "GET", "/adaptive/next?limit=21", tokA, nil)
 	call(422, "GET", "/adaptive/next?subject_id=nope", tokA, nil)
@@ -173,7 +168,6 @@ func TestAdaptiveNextAndConfidence(t *testing.T) {
 	}
 	call(422, "POST", "/adaptive/session", tokB, map[string]any{"subject_id": sub})
 
-	// topic estimates: three misses on Pointers are enough to show a (wide) estimate; Arrays is listed but has no answers, so no estimate
 	te := call(200, "GET", "/adaptive/topics?subject_id="+sub, tokA, nil)
 	ts2 := objs(te, "items")
 	if len(ts2) != 2 || str(ts2[0], "title") != "Pointers" || ts2[1]["enough_evidence"] != false || ts2[1]["estimate"] != nil || ts2[0]["enough_evidence"] != true || ts2[0]["confident_errors"] != 1.0 || ts2[0]["attempts"] != 3.0 {
@@ -194,7 +188,6 @@ func TestAdaptiveNextAndConfidence(t *testing.T) {
 	call(401, "GET", "/adaptive/topics", "", nil)
 	call(422, "GET", "/adaptive/topics?subject_id=nope", tokA, nil)
 
-	// evaluation: three answers so far, so everything is reported with its sample size and no verdict
 	ev := call(200, "GET", "/adaptive/evaluation?subject_id="+sub, tokA, nil)
 	fc := ev["forecast"].(map[string]any)
 	cov := ev["coverage"].(map[string]any)

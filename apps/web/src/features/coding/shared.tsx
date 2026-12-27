@@ -45,7 +45,6 @@ function ResultRow({ r, kind }: { r: CodeResult; kind: Submission["kind"] }) {
   );
 }
 
-/** A finished (or in-flight) submission: headline, hint, then per-test detail. */
 export function SubmissionResult({ s }: { s: Submission }) {
   const done = s.status === "done";
   const help = s.verdict ? VERDICT_HELP[s.verdict] : undefined;

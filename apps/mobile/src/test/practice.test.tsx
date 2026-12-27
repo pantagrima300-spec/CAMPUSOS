@@ -95,7 +95,7 @@ describe("PracticeLab", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Next question" }));
 
     expect(await screen.findByText("Question 2 of 2")).toBeTruthy();
-    expect(screen.queryByText(/Model answer/)).toBeNull(); // hidden until asked for
+    expect(screen.queryByText(/Model answer/)).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Show model answer" }));
     expect(await screen.findByText("Model answer: Circular wait")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "I got it right" }));

@@ -71,7 +71,7 @@ func TestValidateQuestion(t *testing.T) {
 			t.Errorf("%s: expected an error on %q, got %v", name, c.field, q.Validate())
 		}
 	}
-	// a pyq with a year is fine
+
 	q := mcq()
 	q.SourceKind, q.SourceYear = "pyq", &year
 	q.Normalise()
@@ -307,7 +307,7 @@ func TestProgressHelpers(t *testing.T) {
 		}
 	}
 	weak := WeakestUnits([]UnitStat{
-		{Unit: "A", SubjectName: "S", Attempts: 2, Correct: 0}, // too few attempts to judge
+		{Unit: "A", SubjectName: "S", Attempts: 2, Correct: 0},
 		{Unit: "B", SubjectName: "S", Attempts: 4, Correct: 1},
 		{Unit: "C", SubjectName: "S", Attempts: 5, Correct: 5},
 		{Unit: "D", SubjectName: "S", Attempts: 3, Correct: 1},

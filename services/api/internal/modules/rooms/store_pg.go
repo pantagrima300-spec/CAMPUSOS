@@ -11,9 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PGStore holds every rooms query. Callers must establish membership first (Membership);
-// mutating methods that publish an event write it in the same transaction as the change and
-// return it so the caller can broadcast it after commit.
 type PGStore struct{ pool *pgxpool.Pool }
 
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
@@ -45,7 +42,6 @@ func (s *PGStore) inTx(ctx context.Context, fn func(t pgx.Tx) error) error {
 	return t.Commit(ctx)
 }
 
-// appendEvent assigns the room's next sequence number and records the event.
 func appendEvent(ctx context.Context, t pgx.Tx, roomID, typ string, payload any, sender string) (*Event, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil {
@@ -73,15 +69,10 @@ func appendEvent(ctx context.Context, t pgx.Tx, roomID, typ string, payload any,
 	return &Event{Seq: seq, Type: typ, Payload: raw, At: at, SenderID: sender}, nil
 }
 
-// ---- membership ----
-
-// Membership returns the caller's role and the room's status. ErrNotFound for non-members.
 func (s *PGStore) Membership(ctx context.Context, roomID, uid string) (role, status string, err error) {
 	err = s.pool.QueryRow(ctx, `SELECT m.role, r.status FROM room_members m JOIN study_rooms r ON r.id = m.room_id WHERE m.room_id = $1 AND m.user_id = $2`, roomID, uid).Scan(&role, &status)
 	return role, status, noRows(err)
 }
-
-// ---- rooms ----
 
 func (s *PGStore) CreateRoom(ctx context.Context, uid string, in RoomInput) (string, error) {
 	var id string
@@ -106,7 +97,7 @@ VALUES ($1, (SELECT university_id FROM workspaces WHERE user_id = $1), $2, $3, $
 			_, err := t.Exec(ctx, `INSERT INTO room_timers (room_id) VALUES ($1)`, id)
 			return err
 		})
-		if isUnique(err) { // invite-code collision: pick another code
+		if isUnique(err) {
 			continue
 		}
 		return id, err
@@ -156,8 +147,6 @@ func (s *PGStore) MyRooms(ctx context.Context, uid string) ([]Room, error) {
 	return out, rows.Err()
 }
 
-// Discover lists open discoverable rooms from the student's own university that they have not
-// joined, are not removed from, and whose owner has not blocked them.
 func (s *PGStore) Discover(ctx context.Context, uid, q string) ([]DiscoverItem, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT r.id::text, r.title, r.goal, r.subject_label,
@@ -196,7 +185,6 @@ func escapeLike(s string) string {
 	return string(out)
 }
 
-// join adds uid to the room after the access rule has been checked in the same transaction.
 func (s *PGStore) join(ctx context.Context, uid string, find func(t pgx.Tx) (roomID string, err error)) (string, *Event, error) {
 	var roomID string
 	var ev *Event
@@ -219,7 +207,7 @@ func (s *PGStore) join(ctx context.Context, uid string, find func(t pgx.Tx) (roo
 		}
 		switch {
 		case blocked:
-			return ErrNotFound // do not reveal the block
+			return ErrNotFound
 		case member:
 			return ErrAlreadyIn
 		case removed:
@@ -259,7 +247,6 @@ func (s *PGStore) JoinByCode(ctx context.Context, uid, code string) (string, *Ev
 	})
 }
 
-// JoinDiscoverable only works for discoverable rooms in the student's university scope.
 func (s *PGStore) JoinDiscoverable(ctx context.Context, uid, roomID string) (string, *Event, error) {
 	return s.join(ctx, uid, func(t pgx.Tx) (string, error) {
 		var id string
@@ -286,8 +273,6 @@ func (s *PGStore) Leave(ctx context.Context, roomID, uid string) (*Event, error)
 	return ev, err
 }
 
-// RemoveMember removes target. actorRole is read by the caller; owners are never removable
-// and moderators can only remove plain members. The removed student cannot rejoin alone.
 func (s *PGStore) RemoveMember(ctx context.Context, roomID, actor, actorRole, target string) (*Event, error) {
 	var ev *Event
 	err := s.inTx(ctx, func(t pgx.Tx) error {
@@ -354,7 +339,7 @@ func (s *PGStore) Close(ctx context.Context, roomID string) (*Event, error) {
 		if _, err := t.Exec(ctx, `UPDATE study_rooms SET status='closed', closed_at=now() WHERE id=$1`, roomID); err != nil {
 			return err
 		}
-		// a closed room no longer runs a timer
+
 		if _, err := t.Exec(ctx, `UPDATE room_timers SET status='idle', ends_at=NULL, remaining_seconds=NULL, duration_seconds=0 WHERE room_id=$1`, roomID); err != nil {
 			return err
 		}
@@ -390,8 +375,6 @@ func (s *PGStore) IsMember(ctx context.Context, roomID, uid string) (bool, error
 	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM room_members WHERE room_id=$1 AND user_id=$2)`, roomID, uid).Scan(&ok)
 	return ok, err
 }
-
-// ---- tasks ----
 
 const taskSelect = `SELECT t.id::text, t.title, t.status, t.assigned_to::text, a.display_name, t.created_by::text, t.created_at
   FROM room_tasks t LEFT JOIN users a ON a.id = t.assigned_to`
@@ -448,8 +431,6 @@ func (s *PGStore) CreateTask(ctx context.Context, roomID, uid string, in TaskInp
 	return id, ev, err
 }
 
-// TaskPatch changes only the fields that are set. AssignSet distinguishes "leave alone" from
-// "unassign" (AssignSet true with a nil AssignedTo).
 type TaskPatch struct {
 	Title      *string
 	Status     *string
@@ -495,10 +476,6 @@ func (s *PGStore) DeleteTask(ctx context.Context, roomID, id string) (*Event, er
 	return ev, err
 }
 
-// ---- messages ----
-
-// ListMessages returns up to limit messages older than beforeSeq (0 = newest), oldest first,
-// leaving out senders the caller has blocked.
 func (s *PGStore) ListMessages(ctx context.Context, roomID, uid string, beforeSeq int64, limit int) ([]Message, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT * FROM (
@@ -539,7 +516,6 @@ SELECT ins.id::text, ins.seq, ins.sender_id::text, u.display_name, ins.content, 
 	return m, ev, err
 }
 
-// MessageSender returns who wrote a message (nil if the account is gone).
 func (s *PGStore) MessageSender(ctx context.Context, roomID, id string) (*string, error) {
 	var sender *string
 	err := s.pool.QueryRow(ctx, `SELECT sender_id::text FROM room_messages WHERE room_id = $1 AND id = $2`, roomID, id).Scan(&sender)
@@ -562,8 +538,6 @@ func (s *PGStore) DeleteMessage(ctx context.Context, roomID, id string) (*Event,
 	return ev, err
 }
 
-// ---- timer ----
-
 func (s *PGStore) GetTimer(ctx context.Context, roomID string) (TimerRow, error) {
 	var r TimerRow
 	err := s.pool.QueryRow(ctx, `SELECT phase, status, duration_seconds, ends_at, remaining_seconds FROM room_timers WHERE room_id = $1`, roomID).
@@ -571,10 +545,8 @@ func (s *PGStore) GetTimer(ctx context.Context, roomID string) (TimerRow, error)
 	return r, noRows(err)
 }
 
-// ApplyTimer reads the timer under a row lock, applies the change and records the event, so two
-// people pressing buttons at once get a consistent result.
 func (s *PGStore) ApplyTimer(ctx context.Context, roomID, uid string, now time.Time, a TimerAction) (Timer, *Event, error) {
-	now = now.UTC().Truncate(time.Microsecond) // PostgreSQL keeps microseconds; keep reads and events identical
+	now = now.UTC().Truncate(time.Microsecond)
 	var view Timer
 	var ev *Event
 	err := s.inTx(ctx, func(t pgx.Tx) error {
@@ -597,8 +569,6 @@ func (s *PGStore) ApplyTimer(ctx context.Context, roomID, uid string, now time.T
 	})
 	return view, ev, err
 }
-
-// ---- resources ----
 
 func (s *PGStore) ListResources(ctx context.Context, roomID string) ([]Resource, error) {
 	rows, err := s.pool.Query(ctx, `SELECT r.id::text, r.title, r.url, r.added_by::text, COALESCE(u.display_name, 'Former member'), r.created_at
@@ -660,9 +630,6 @@ func (s *PGStore) DeleteResource(ctx context.Context, roomID, id string) (*Event
 	return ev, err
 }
 
-// ---- reports and blocks ----
-
-// CreateReport stores a report. A message or user target must belong to this room.
 func (s *PGStore) CreateReport(ctx context.Context, roomID, uid string, in ReportInput) error {
 	switch in.TargetType {
 	case "message":
@@ -721,7 +688,6 @@ func (s *PGStore) ListBlocks(ctx context.Context, uid string) ([]Person, error) 
 	return out, rows.Err()
 }
 
-// BlockedSet returns the ids this student has blocked.
 func (s *PGStore) BlockedSet(ctx context.Context, uid string) (map[string]bool, error) {
 	rows, err := s.pool.Query(ctx, `SELECT blocked_id::text FROM user_blocks WHERE blocker_id = $1`, uid)
 	if err != nil {
@@ -739,7 +705,6 @@ func (s *PGStore) BlockedSet(ctx context.Context, uid string) (map[string]bool, 
 	return out, rows.Err()
 }
 
-// Block requires that the two students share at least one room, so ids cannot be probed.
 func (s *PGStore) Block(ctx context.Context, uid, target string) error {
 	if uid == target {
 		return ErrBadTarget
@@ -769,10 +734,6 @@ func (s *PGStore) Unblock(ctx context.Context, uid, target string) error {
 	return err
 }
 
-// ---- events ----
-
-// EventsAfter returns retained events with seq > after. gap is true when events the client
-// has not seen have already been trimmed, so it must reload instead of replaying.
 func (s *PGStore) EventsAfter(ctx context.Context, roomID string, after int64) (evs []Event, gap bool, err error) {
 	var last, oldest int64
 	if err := s.pool.QueryRow(ctx, `SELECT last_seq, COALESCE((SELECT min(seq) FROM room_events WHERE room_id = $1), 0) FROM study_rooms WHERE id = $1`, roomID).Scan(&last, &oldest); err != nil {

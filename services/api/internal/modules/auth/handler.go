@@ -16,7 +16,6 @@ const (
 	webClient     = "web"
 )
 
-// Handler exposes the auth endpoints.
 type Handler struct {
 	svc          *Service
 	cookieSecure bool
@@ -26,7 +25,6 @@ func NewHandler(svc *Service, cookieSecure bool) *Handler {
 	return &Handler{svc: svc, cookieSecure: cookieSecure}
 }
 
-// Routes mounts /auth endpoints. strict is an extra, tighter rate limiter.
 func (h *Handler) Routes(strict func(http.Handler) http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.Use(strict)
@@ -57,7 +55,7 @@ type sessionJSON struct {
 	User         userJSON `json:"user"`
 	AccessToken  string   `json:"access_token"`
 	ExpiresIn    int      `json:"expires_in"`
-	RefreshToken string   `json:"refresh_token,omitempty"` // omitted for web (HttpOnly cookie)
+	RefreshToken string   `json:"refresh_token,omitempty"`
 }
 
 func isWeb(r *http.Request) bool { return r.Header.Get("X-Client") == webClient }
@@ -90,7 +88,7 @@ func (h *Handler) refresh(w http.ResponseWriter, r *http.Request) {
 	}
 	s, err := h.svc.Refresh(r.Context(), raw)
 	if err != nil && isWeb(r) {
-		h.clearCookie(w) // a rejected token must not linger in the browser
+		h.clearCookie(w)
 	}
 	h.respond(w, r, http.StatusOK, s, err)
 }
@@ -109,10 +107,6 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// presentedRefreshToken reads the token from the cookie (web) or body (mobile).
-// The cookie path additionally requires the X-Client header: browsers cannot
-// add it cross-site without a CORS preflight, which defends against CSRF on top
-// of SameSite=Strict.
 func (h *Handler) presentedRefreshToken(w http.ResponseWriter, r *http.Request) (string, error) {
 	if isWeb(r) {
 		c, err := r.Cookie(refreshCookie)
@@ -159,17 +153,13 @@ func (h *Handler) clearCookie(w http.ResponseWriter) {
 	})
 }
 
-// ---- request authentication ----
-
 type ctxKey struct{}
 
-// UserID returns the authenticated user's ID from ctx.
 func UserID(ctx context.Context) (string, bool) {
 	id, ok := ctx.Value(ctxKey{}).(string)
 	return id, ok && id != ""
 }
 
-// RequireAuth rejects requests without a valid Bearer access token.
 func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")

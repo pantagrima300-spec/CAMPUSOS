@@ -13,7 +13,6 @@ import (
 
 const jwtIssuer = "campusos"
 
-// TokenIssuer signs and verifies short-lived access tokens (HS256).
 type TokenIssuer struct {
 	secret []byte
 	ttl    time.Duration
@@ -24,7 +23,6 @@ func NewTokenIssuer(secret []byte, ttl time.Duration) *TokenIssuer {
 	return &TokenIssuer{secret: secret, ttl: ttl, now: time.Now}
 }
 
-// Issue returns a signed access token for userID.
 func (t *TokenIssuer) Issue(userID string) (string, error) {
 	now := t.now()
 	claims := jwt.RegisteredClaims{
@@ -42,7 +40,6 @@ func (t *TokenIssuer) Issue(userID string) (string, error) {
 
 var errInvalidToken = errors.New("invalid access token")
 
-// Verify validates signature, algorithm, issuer and expiry, returning the user ID.
 func (t *TokenIssuer) Verify(token string) (string, error) {
 	var claims jwt.RegisteredClaims
 	_, err := jwt.ParseWithClaims(token, &claims,
@@ -58,8 +55,6 @@ func (t *TokenIssuer) Verify(token string) (string, error) {
 	return claims.Subject, nil
 }
 
-// newRefreshToken returns a random opaque token and its SHA-256 hash.
-// Only the hash is ever stored.
 func newRefreshToken() (raw string, hash []byte, err error) {
 	var b [32]byte
 	if _, err = rand.Read(b[:]); err != nil {

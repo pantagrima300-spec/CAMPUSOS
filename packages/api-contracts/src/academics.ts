@@ -1,9 +1,5 @@
 import { z } from "zod";
 
-/**
- * Academic Command Center contracts (Phase 2). Everything is entered by the student
- * and is a personal record, never an official one. Rules mirror the Go API.
- */
 
 const optionalText = (max: number) =>
   z
@@ -20,9 +16,8 @@ export const ATTENDANCE_STATUSES = ["present", "absent", "cancelled"] as const;
 export const DEFAULT_ATTENDANCE_TARGET = 75;
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM, 24-hour");
-const id = z.guid("Choose a subject"); // any UUID shape, like the API
+const id = z.guid("Choose a subject");
 
-// ---- inputs ----
 
 export const subjectInputSchema = z.object({
   name: z.string().trim().min(1, "Enter a name").max(120, "Use at most 120 characters"),
@@ -84,7 +79,6 @@ export const attendanceInputSchema = z.object({
 });
 export type AttendanceInput = z.infer<typeof attendanceInputSchema>;
 
-// ---- responses ----
 
 export const subjectSchema = z.object({
   id: z.string(),
@@ -149,7 +143,6 @@ export const attendanceSummarySchema = z.object({
   present: z.number(),
   absent: z.number(),
   cancelled: z.number(),
-  /** null until at least one class has been held (cancelled classes do not count). */
   percent: z.number().nullable(),
   status: z.enum(["no_data", "safe", "at_edge", "below"]),
   can_miss: z.number(),

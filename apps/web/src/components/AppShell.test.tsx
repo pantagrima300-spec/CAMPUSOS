@@ -46,12 +46,12 @@ describe("AppShell", () => {
     expect(within(nav).getByRole("link", { name: "AI Study Assistant" })).toHaveAttribute("href", "/assistant");
     expect(within(nav).getByRole("link", { name: "Topics" })).toHaveAttribute("aria-current", "page");
     expect(within(nav).getByRole("link", { name: "Career" })).toHaveAttribute("href", "/career");
-    expect(within(nav).queryByText("Coming later")).toBeNull(); // every planned module through Phase 9 is built
+    expect(within(nav).queryByText("Coming later")).toBeNull();
     expect(within(nav).getByRole("link", { name: "PracticeLab" })).toHaveAttribute("href", "/practice");
     expect(within(nav).getByRole("link", { name: "Document Review" })).toHaveAttribute("href", "/documents");
     expect(within(nav).getByRole("link", { name: "Mistake Review" })).toHaveAttribute("href", "/mistakes");
     expect(within(nav).getByRole("link", { name: "Optimisation Lab" })).toHaveAttribute("href", "/optlab");
-    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument(); // bottom tabs
+    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
     expect(screen.getByText("page body")).toBeInTheDocument();
   });
 

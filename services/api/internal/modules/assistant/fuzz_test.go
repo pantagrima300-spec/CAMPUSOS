@@ -7,11 +7,6 @@ import (
 	"unicode/utf8"
 )
 
-// Fuzz targets for code that parses untrusted student uploads or untrusted model output.
-// `go test` runs only the seed corpus (fast, deterministic); to explore, run for example:
-//   go test ./internal/modules/assistant -run '^$' -fuzz FuzzExtractPDF -fuzztime 60s
-// Invariants are checked, not just "does not crash": bounded output, valid text, bounded time.
-
 func within(t *testing.T, limit time.Duration, f func()) {
 	t.Helper()
 	start := time.Now()
@@ -70,7 +65,7 @@ func FuzzDetectAndExtractText(f *testing.F) {
 			return
 		}
 		if k.Mime == "application/pdf" {
-			return // covered by FuzzExtractPDF
+			return
 		}
 		pages, err := Extract(k, data)
 		if err != nil {

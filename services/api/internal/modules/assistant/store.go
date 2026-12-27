@@ -11,8 +11,6 @@ var (
 	ErrBadRef   = errors.New("subject or document does not belong to this student")
 )
 
-// ---- DTOs (JSON shapes are mirrored by packages/api-contracts) ----
-
 type Document struct {
 	ID             string    `json:"id"`
 	Title          string    `json:"title"`
@@ -22,14 +20,13 @@ type Document struct {
 	SubjectID      *string   `json:"subject_id"`
 	PageCount      int       `json:"page_count"`
 	ChunkCount     int       `json:"chunk_count"`
-	EmbeddingModel *string   `json:"embedding_model"` // null: keyword search only
+	EmbeddingModel *string   `json:"embedding_model"`
 	CreatedAt      time.Time `json:"created_at"`
-	// TextSource says where the stored text came from: "extracted" (the file's own text layer or plain text) or
-	// "ocr_vision" (transcribed by an external vision model; unverified until the student checks it).
+
 	TextSource string `json:"text_source"`
-	// NeedsOCR is true for a scanned PDF that has no text yet.
+
 	NeedsOCR bool `json:"needs_ocr"`
-	// HasOriginal is true when the uploaded file is kept, so the document can be reprocessed.
+
 	HasOriginal bool `json:"has_original"`
 }
 
@@ -38,7 +35,7 @@ type ChunkView struct {
 	DocumentID    string `json:"document_id"`
 	DocumentTitle string `json:"document_title"`
 	Index         int    `json:"index"`
-	Page          int    `json:"page"` // 0 = none
+	Page          int    `json:"page"`
 	Content       string `json:"content"`
 }
 
@@ -59,14 +56,13 @@ type MessageView struct {
 	Role      string       `json:"role"`
 	Content   string       `json:"content"`
 	Mode      string       `json:"mode"`
-	Basis     *string      `json:"basis"` // assistant messages: grounded | general | insufficient
+	Basis     *string      `json:"basis"`
 	Model     *string      `json:"model"`
 	CreatedAt time.Time    `json:"created_at"`
 	Sources   []SourceView `json:"sources"`
-	Actions   []ActionView `json:"actions"` // proposals the student can confirm; empty for most messages
+	Actions   []ActionView `json:"actions"`
 }
 
-// NewChunk is a chunk plus its optional vector, as written by CreateDocument / Reprocess.
 type NewChunk struct {
 	Chunk
 	Vector []float32
@@ -79,19 +75,18 @@ type NewDocument struct {
 	Text                  string
 	EmbeddingModel        string
 	Chunks                []NewChunk
-	Original              []byte // the uploaded file, kept for reprocessing
-	NeedsOCR              bool   // a scanned PDF stored without text
+	Original              []byte
+	NeedsOCR              bool
 }
 
-// TextReplace is a new text for an existing document: re-extracted from the original, or transcribed by OCR.
 type TextReplace struct {
 	Text           string
-	Source         string // extracted | ocr_vision
+	Source         string
 	EmbeddingModel string
 	Chunks         []NewChunk
 	PageCount      int
-	OCRPages       int    // when > 0 an OCR run is logged for the daily quota
-	OCRModel       string // model that did the OCR
+	OCRPages       int
+	OCRModel       string
 }
 
 type NewMessage struct {
@@ -107,7 +102,6 @@ type CitedSource struct {
 	Score   float64
 }
 
-// Store is implemented by PGStore. Every method takes the student's id and filters by it.
 type Store interface {
 	Consent(ctx context.Context, uid string) (bool, error)
 	SetConsent(ctx context.Context, uid string, on bool) error
@@ -119,15 +113,14 @@ type Store interface {
 	DocumentText(ctx context.Context, uid, id string) (text, mime string, err error)
 	UpdateDocument(ctx context.Context, uid, id, title string, subjectID *string) (Document, error)
 	ReplaceChunks(ctx context.Context, uid, id string, embeddingModel string, chunks []NewChunk, pageCount int) (Document, error)
-	// Original returns the stored upload and its MIME type; ErrNotFound when the student has no such document,
-	// ErrNoOriginal when the document predates originals being kept.
+
 	Original(ctx context.Context, uid, id string) (data []byte, mime string, err error)
 	ReplaceText(ctx context.Context, uid, id string, t TextReplace) (Document, error)
-	// OCRPagesSince counts the pages sent to OCR by the student since the given time.
+
 	OCRPagesSince(ctx context.Context, uid string, since time.Time) (int, error)
 	DeleteDocument(ctx context.Context, uid, id string) error
 	DocumentChunks(ctx context.Context, uid, id string, after, limit int) ([]ChunkView, error)
-	// OwnedDocuments returns how many of ids belong to the student.
+
 	OwnedDocuments(ctx context.Context, uid string, ids []string) (int, error)
 
 	KeywordSearch(ctx context.Context, uid string, docIDs []string, query string, limit int) ([]string, error)
@@ -142,12 +135,11 @@ type Store interface {
 	DeleteConversation(ctx context.Context, uid, id string) error
 	Messages(ctx context.Context, uid, conversationID string) ([]MessageView, error)
 
-	// Actions (see actions.go). Every method is scoped to the student.
 	ListSubjectRefs(ctx context.Context, uid string) ([]SubjectRef, error)
 	CountActionsSince(ctx context.Context, uid string, since time.Time) (int, error)
 	CreateActions(ctx context.Context, uid, conversationID, messageID string, actions []NewAction, expires time.Time) ([]ActionView, error)
 	ActionsForMessages(ctx context.Context, uid string, messageIDs []string) (map[string][]ActionView, error)
-	// ClaimAction atomically moves a waiting, unexpired proposal to "confirmed" so it can run only once.
+
 	ClaimAction(ctx context.Context, uid, id string) (storedAction, int, error)
 	FinishAction(ctx context.Context, uid, id, status, errText string) error
 	CancelAction(ctx context.Context, uid, id string) (bool, error)

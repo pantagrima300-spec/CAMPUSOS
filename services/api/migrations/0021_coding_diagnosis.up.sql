@@ -1,5 +1,3 @@
--- Evolution Phase 6, slice B: a student's verdict on a coding-submission diagnosis (see 0020 for practice answers).
--- Diagnoses are computed on request and not stored.
 CREATE TABLE coding_diagnosis_feedback (
     user_id            uuid NOT NULL,
     submission_id      uuid NOT NULL PRIMARY KEY,

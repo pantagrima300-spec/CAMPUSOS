@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// Worst-case shapes for the chunker at the maximum accepted text size (2 MiB). The fuzzer's throughput stalls
-// made it worth timing these directly: each must finish quickly or be refused, never grind.
 func TestChunkingWorstCaseInputsAreFast(t *testing.T) {
 	big := MaxTextBytes
 	cases := map[string]string{

@@ -74,12 +74,10 @@ func TestAcademicsEndToEnd(t *testing.T) {
 		return out
 	}
 
-	// --- authentication is required everywhere ---
 	for _, p := range []string{"/subjects", "/timetable", "/assignments", "/exams", "/attendance", "/attendance/summary", "/overview"} {
 		expect(401, "GET", p, "", nil)
 	}
 
-	// --- subjects: create, validation, duplicate, per-user uniqueness ---
 	subA := expect(201, "POST", "/subjects", tokA, map[string]any{"name": "  Data Structures ", "semester": 3, "code": "CS201", "attendance_target": 75})
 	idA := str(subA, "id")
 	if str(subA, "name") != "Data Structures" || str(subA, "colour") != academics.DefaultColour {
@@ -91,7 +89,6 @@ func TestAcademicsEndToEnd(t *testing.T) {
 	idB := str(subB, "id")
 	expect(400, "POST", "/subjects", tokA, map[string]any{"name": "X", "semester": 1, "unknown": true})
 
-	// --- isolation: B cannot read, change or delete A's subject ---
 	if n := len(list(expect(200, "GET", "/subjects", tokB, nil))); n != 1 {
 		t.Fatalf("B should see only their own subject, saw %d", n)
 	}
@@ -99,14 +96,12 @@ func TestAcademicsEndToEnd(t *testing.T) {
 	expect(404, "DELETE", "/subjects/"+idA, tokB, nil)
 	expect(404, "DELETE", "/subjects/not-a-uuid", tokA, nil)
 
-	// --- B cannot attach rows to A's subject (composite foreign key + handler) ---
-	day := "2026-03-09" // a Monday
+	day := "2026-03-09"
 	expect(422, "POST", "/timetable", tokB, map[string]any{"subject_id": idA, "day_of_week": 1, "start_time": "09:00", "end_time": "10:00"})
 	expect(422, "POST", "/assignments", tokB, map[string]any{"subject_id": idA, "title": "x", "due_at": "2030-01-01T10:00:00Z"})
 	expect(422, "POST", "/exams", tokB, map[string]any{"subject_id": idA, "title": "x", "starts_at": "2030-01-01T10:00:00Z"})
 	expect(422, "PUT", "/attendance", tokB, map[string]any{"subject_id": idA, "on_date": day, "status": "present"})
 
-	// --- timetable ---
 	expect(422, "POST", "/timetable", tokA, map[string]any{"subject_id": idA, "day_of_week": 1, "start_time": "10:00", "end_time": "09:00"})
 	slot := expect(201, "POST", "/timetable", tokA, map[string]any{"subject_id": idA, "day_of_week": 1, "start_time": "09:00", "end_time": "09:50", "room": " B-204 "})
 	if str(slot, "start_time") != "09:00" || str(slot, "room") != "B-204" || str(slot, "kind") != "lecture" {
@@ -118,7 +113,6 @@ func TestAcademicsEndToEnd(t *testing.T) {
 		t.Fatalf("B sees %d of A's slots", n)
 	}
 
-	// --- assignments: completion timestamp follows status ---
 	asg := expect(201, "POST", "/assignments", tokA, map[string]any{"subject_id": idA, "title": "Lab report", "due_at": "2030-01-01T10:00:00Z"})
 	asgID := str(asg, "id")
 	if asg["completed_at"] != nil || str(asg, "status") != "todo" {
@@ -136,14 +130,12 @@ func TestAcademicsEndToEnd(t *testing.T) {
 	expect(404, "PATCH", "/assignments/"+asgID+"/status", tokB, map[string]any{"status": "done"})
 	expect(400, "GET", "/assignments?status=bogus", tokA, nil)
 
-	// --- exams ---
 	expect(422, "POST", "/exams", tokA, map[string]any{"subject_id": idA, "title": "Midterm", "starts_at": "2030-02-01T09:00:00Z", "max_marks": 50, "marks_obtained": 60})
 	exam := expect(201, "POST", "/exams", tokA, map[string]any{"subject_id": idA, "title": "Midterm", "kind": "midterm", "starts_at": time.Now().Add(72 * time.Hour).UTC().Format(time.RFC3339), "max_marks": 50, "marks_obtained": 41.5})
 	if exam["marks_obtained"] != 41.5 {
 		t.Fatalf("exam: %v", exam)
 	}
 
-	// --- attendance: one record per subject per day, upsert, future rejected ---
 	expect(200, "PUT", "/attendance", tokA, map[string]any{"subject_id": idA, "on_date": day, "status": "absent"})
 	rec := expect(200, "PUT", "/attendance", tokA, map[string]any{"subject_id": idA, "on_date": day, "status": "present"})
 	expect(200, "PUT", "/attendance", tokA, map[string]any{"subject_id": idA, "on_date": "2026-03-10", "status": "absent"})
@@ -159,18 +151,17 @@ func TestAcademicsEndToEnd(t *testing.T) {
 		t.Fatalf("summary rows: %v", sums)
 	}
 	s := sums[0].(map[string]any)
-	// 1 present, 1 absent, 1 cancelled => 50% (cancelled ignored), below 75, needs 2 more in a row: (1+2)/(2+2)=75%
+
 	if s["present"] != 1.0 || s["absent"] != 1.0 || s["cancelled"] != 1.0 || s["percent"] != 50.0 || s["status"] != "below" || s["must_attend"] != 2.0 {
 		t.Fatalf("summary maths: %v", s)
 	}
 
-	// --- overview ---
 	ov := expect(200, "GET", "/overview?date="+day, tokA, nil)
 	classes := ov["today_classes"].([]any)
 	if len(classes) != 1 || classes[0].(map[string]any)["marked"] != "present" || classes[0].(map[string]any)["subject_name"] != "Data Structures" {
 		t.Fatalf("today's classes: %v", ov["today_classes"])
 	}
-	if len(ov["assignments"].([]any)) != 0 { // due in 2030, outside the 14-day window
+	if len(ov["assignments"].([]any)) != 0 {
 		t.Fatalf("assignments outside window: %v", ov["assignments"])
 	}
 	if len(ov["exams"].([]any)) != 1 {
@@ -182,7 +173,6 @@ func TestAcademicsEndToEnd(t *testing.T) {
 		t.Fatalf("B's overview leaks A's data: %v", ovB)
 	}
 
-	// --- deleting a subject removes its timetable, assignments, exams and attendance ---
 	expect(204, "DELETE", "/subjects/"+idA, tokA, nil)
 	for _, p := range []string{"/timetable", "/assignments", "/exams", "/attendance"} {
 		if n := len(list(expect(200, "GET", p, tokA, nil))); n != 0 {

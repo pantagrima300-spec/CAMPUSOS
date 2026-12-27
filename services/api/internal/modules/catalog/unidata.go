@@ -13,9 +13,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// UniDataset is the on-disk form of the imported university list (data/universities.json).
 type UniDataset struct {
-	Kind      string    `json:"kind"` // wikidata | open_data: stored as the rows' source
+	Kind      string    `json:"kind"`
 	Source    string    `json:"source"`
 	License   string    `json:"license"`
 	Retrieved string    `json:"retrieved"`
@@ -24,13 +23,12 @@ type UniDataset struct {
 }
 
 type UniItem struct {
-	ID      string `json:"id"` // stable key within the dataset
+	ID      string `json:"id"`
 	Name    string `json:"name"`
 	Country string `json:"country"`
 	State   string `json:"state,omitempty"`
 }
 
-// ImportSlug is unique per dataset key, so same-named universities in different places never collide.
 func ImportSlug(name, id string) string {
 	h := sha1.Sum([]byte(id))
 	short := hex.EncodeToString(h[:])[:8]
@@ -43,8 +41,6 @@ func ImportSlug(name, id string) string {
 	return short
 }
 
-// LoadUniversities upserts the dataset by external id. It never touches rows that came from students, and
-// reports how many rows it inserted, updated, and skipped as unusable.
 func LoadUniversities(ctx context.Context, pool *pgxpool.Pool, r io.Reader) (inserted, updated, skipped int, err error) {
 	var ds UniDataset
 	if err = json.NewDecoder(r).Decode(&ds); err != nil {

@@ -30,8 +30,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// toolGen is a scripted model that can propose actions. It records every request so tests can check what the
-// model was (and was not) told.
 type toolGen struct {
 	mu    sync.Mutex
 	text  string
@@ -129,9 +127,8 @@ func TestAssistantActions(t *testing.T) {
 	}
 	due := time.Now().Add(72 * time.Hour).UTC().Format(time.RFC3339)
 
-	// 1. The model's prompt lists only this student's subjects, and a proposal changes nothing until confirmed.
 	gen.script("", tc("create_assignment", map[string]any{"subject_id": subjA, "title": "DBMS lab record", "due_at": due}))
-	out := ask(tokA, conv, "add my DBMS lab record, due in three days", false) // no documents, general knowledge off
+	out := ask(tokA, conv, "add my DBMS lab record, due in three days", false)
 	acts := actionsOf(out)
 	if len(acts) != 1 || str(acts[0], "status") != "proposed" || str(acts[0], "kind") != "create_assignment" {
 		t.Fatalf("proposal: %v", out)
@@ -150,7 +147,6 @@ func TestAssistantActions(t *testing.T) {
 		t.Fatalf("summary: %v", acts[0])
 	}
 
-	// 2. Only the owner can see, confirm or cancel it.
 	call(404, "POST", "/assistant/actions/"+actID+"/confirm", tokB, nil)
 	call(404, "POST", "/assistant/actions/"+actID+"/cancel", tokB, nil)
 	call(401, "POST", "/assistant/actions/"+actID+"/confirm", "", nil)
@@ -167,7 +163,6 @@ func TestAssistantActions(t *testing.T) {
 		}
 	}
 
-	// 3. Confirming creates the assignment through the normal API, once.
 	done := call(200, "POST", "/assistant/actions/"+actID+"/confirm", tokA, nil)
 	if str(done, "status") != "confirmed" {
 		t.Fatalf("confirm: %v", done)
@@ -176,7 +171,7 @@ func TestAssistantActions(t *testing.T) {
 	if len(items) != 1 || str(items[0], "title") != "DBMS lab record" || str(items[0], "subject_id") != subjA || str(items[0], "status") != "todo" {
 		t.Fatalf("assignment: %v", items)
 	}
-	call(409, "POST", "/assistant/actions/"+actID+"/confirm", tokA, nil) // single use
+	call(409, "POST", "/assistant/actions/"+actID+"/confirm", tokA, nil)
 	call(409, "POST", "/assistant/actions/"+actID+"/cancel", tokA, nil)
 	if assignments(tokA) != 1 {
 		t.Fatal("a second confirmation must not create a second assignment")
@@ -187,7 +182,6 @@ func TestAssistantActions(t *testing.T) {
 		t.Fatalf("audit entries: %d", audited)
 	}
 
-	// 4. Cancel, and a proposal that has expired, never run.
 	gen.script("Here you go.", tc("add_study_topic", map[string]any{"subject_id": subjA, "title": "Normal forms", "difficulty": 3, "estimated_minutes": 45}),
 		tc("create_exam", map[string]any{"subject_id": subjA, "title": "Mid sem", "kind": "midterm", "starts_at": due, "duration_minutes": 90}))
 	acts = actionsOf(ask(tokA, conv, "add normal forms as a topic and my midterm", true))
@@ -210,10 +204,9 @@ func TestAssistantActions(t *testing.T) {
 		t.Fatalf("a cancelled proposal ran: %d topics", n)
 	}
 
-	// 5. Invalid or foreign proposals are dropped before anything is stored; at most three are kept.
 	gen.script("Done.",
-		tc("create_assignment", map[string]any{"subject_id": subjB, "title": "Into Bob's subject", "due_at": due}), // not this student's subject
-		tc("create_assignment", map[string]any{"subject_id": subjA, "title": "", "due_at": due}),                   // no title
+		tc("create_assignment", map[string]any{"subject_id": subjB, "title": "Into Bob's subject", "due_at": due}),
+		tc("create_assignment", map[string]any{"subject_id": subjA, "title": "", "due_at": due}),
 		tc("create_assignment", map[string]any{"subject_id": subjA, "title": "Bad date", "due_at": "tomorrow"}),
 		tc("create_exam", map[string]any{"subject_id": subjA, "title": "Odd", "kind": "surprise", "starts_at": due}),
 		tc("add_study_topic", map[string]any{"subject_id": subjA, "title": "Too hard", "difficulty": 9, "estimated_minutes": 30}),
@@ -234,10 +227,8 @@ func TestAssistantActions(t *testing.T) {
 	if str(acts[0], "to") != "/practice" {
 		t.Fatalf("navigate target: %v", acts[0])
 	}
-	call(409, "POST", "/assistant/actions/"+str(acts[0], "id")+"/confirm", tokA, nil) // a link is not something to confirm
+	call(409, "POST", "/assistant/actions/"+str(acts[0], "id")+"/confirm", tokA, nil)
 
-	// 6. A confirmed action the API refuses is reported as failed and changes nothing (the subject was
-	// deleted after the proposal was made).
 	gen.script("", tc("create_assignment", map[string]any{"subject_id": subjA, "title": "Orphan", "due_at": due}))
 	acts = actionsOf(ask(tokA, conv, "add an orphan assignment", true))
 	if _, err := pool.Exec(ctx, `DELETE FROM subjects WHERE id = $1`, subjA); err != nil {
@@ -248,8 +239,6 @@ func TestAssistantActions(t *testing.T) {
 		t.Fatalf("a refused action must report failure: %v", failed)
 	}
 
-	// 7. Questions are still answered from the documents rule: with no evidence and no actions asked for, the
-	// fixed reply is used and the model's text is never shown.
 	gen.script("The answer from my own knowledge is 42.")
 	out = ask(tokB, str(call(201, "POST", "/assistant/conversations", tokB, map[string]any{}), "id"), "What is the meaning of life?", false)
 	am := out["assistant_message"].(map[string]any)
@@ -257,9 +246,6 @@ func TestAssistantActions(t *testing.T) {
 		t.Fatalf("actions-only mode leaked an unsupported answer: %v", am)
 	}
 
-	// 8. A proposal made while the model was reading documents is flagged, the prompt tells the model that document
-	// text is data, and nothing runs without a confirmation. (A scripted model cannot be talked into anything, so
-	// this checks the safeguards around the model, not the model's resistance.)
 	subj2 := mkSubject(tokA, "Operating Systems")
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -290,7 +276,6 @@ func TestAssistantActions(t *testing.T) {
 		t.Fatal("a proposal influenced by a document must still wait for the student")
 	}
 
-	// 9. A client that cannot show confirmation cards (it does not send allow_actions) never gets proposals.
 	gen.script("Plain answer.", tc("navigate", map[string]any{"to": "/practice"}))
 	out = call(200, "POST", "/assistant/conversations/"+conv+"/messages", tokA, map[string]any{"content": "hello", "mode": "ask", "allow_general": true})
 	if len(gen.last.Tools) != 0 || len(actionsOf(out)) != 0 || strings.Contains(gen.last.System, "ACTIONS.") {

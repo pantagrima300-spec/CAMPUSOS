@@ -1,9 +1,3 @@
-// Package insights turns what a student has already entered (practice attempts, planner, exams, coding
-// submissions) into explainable analytics, recommendations and learning paths.
-//
-// Everything here is deterministic and rule based. There is no trained model: every number can be traced
-// to rows the student created, and every recommendation carries the evidence that triggered it. Small
-// samples are reported as "not enough data" instead of guessed at.
 package insights
 
 import (
@@ -13,11 +7,10 @@ import (
 	"time"
 )
 
-// Tunables. They are heuristics chosen for explainability, not fitted to data; see docs/implementation-status.md.
 const (
-	MinAttempts   = 5  // attempts needed before a skill is graded
-	RecentDays    = 14 // "recent" window for trends
-	TrendMinEach  = 4  // attempts needed in both windows to call a trend
+	MinAttempts   = 5
+	RecentDays    = 14
+	TrendMinEach  = 4
 	TrendDelta    = 0.10
 	StrongAt      = 0.80
 	DevelopingAt  = 0.60
@@ -28,7 +21,6 @@ const (
 	MaxPathSteps  = 12
 )
 
-// Levels and trends are plain strings so they travel unchanged through JSON.
 const (
 	LevelUnknown    = "not_enough_data"
 	LevelWeak       = "weak"
@@ -41,14 +33,11 @@ const (
 	TrendDeclining = "declining"
 )
 
-// ---- inputs (what the store loads) ----
-
-// SkillRow is one skill: a planner topic if the questions are linked to one, otherwise a unit label.
 type SkillRow struct {
 	SubjectID, SubjectName, SubjectColour string
-	TopicID                               string // empty for unit skills
-	Name                                  string // topic title, unit, or "General"
-	Questions                             int    // questions in the bank for this skill
+	TopicID                               string
+	Name                                  string
+	Questions                             int
 	Attempts, Correct                     int
 	RecentAttempts, RecentCorrect         int
 	PriorAttempts, PriorCorrect           int
@@ -68,12 +57,11 @@ type ExamRow struct {
 	MaxMarks, MarksObtained                 *float64
 }
 
-// StudyRow counts planned study sessions of the last RecentDays that are already in the past.
 type StudyRow struct{ Done, Skipped, Missed int }
 
 type CodingRow struct {
 	ProblemID, Title string
-	Attempts         int // judged submissions
+	Attempts         int
 	Solved           bool
 	LastVerdict      string
 	LastAt           *time.Time
@@ -85,24 +73,21 @@ type Snapshot struct {
 	Exams  []ExamRow
 	Study  StudyRow
 	Coding []CodingRow
-	// FailedVerdicts counts judged, non-accepted submissions by verdict (judge errors excluded: not the
-	// student's fault). AcceptedSubmissions counts accepted ones.
+
 	FailedVerdicts      map[string]int
 	AcceptedSubmissions int
 }
 
-// ---- outputs ----
-
 type Skill struct {
 	TopicID        string     `json:"topic_id"`
 	Name           string     `json:"name"`
-	Kind           string     `json:"kind"` // topic | unit
+	Kind           string     `json:"kind"`
 	Questions      int        `json:"questions"`
 	Attempts       int        `json:"attempts"`
 	Correct        int        `json:"correct"`
 	Accuracy       *float64   `json:"accuracy"`
-	Low            *float64   `json:"low"`  // Wilson 95% interval
-	High           *float64   `json:"high"` // Wilson 95% interval
+	Low            *float64   `json:"low"`
+	High           *float64   `json:"high"`
 	Level          string     `json:"level"`
 	Trend          string     `json:"trend"`
 	RecentAccuracy *float64   `json:"recent_accuracy"`
@@ -110,7 +95,7 @@ type Skill struct {
 	LastPracticed  *time.Time `json:"last_practiced"`
 	DaysSince      *int       `json:"days_since"`
 	ReviewDue      bool       `json:"review_due"`
-	MedianSeconds  *float64   `json:"median_seconds"` // reported by the client, unverified
+	MedianSeconds  *float64   `json:"median_seconds"`
 }
 
 type TopicCounts struct {
@@ -126,7 +111,7 @@ type ExamInfo struct {
 	Kind     string     `json:"kind"`
 	StartsAt time.Time  `json:"starts_at"`
 	DaysLeft int        `json:"days_left"`
-	Percent  *float64   `json:"percent"` // for past exams with marks entered
+	Percent  *float64   `json:"percent"`
 	Date     *time.Time `json:"-"`
 }
 
@@ -164,11 +149,11 @@ type StudyReport struct {
 	Done        int      `json:"done"`
 	Skipped     int      `json:"skipped"`
 	Missed      int      `json:"missed"`
-	Consistency *float64 `json:"consistency"` // done / (done+skipped+missed), nil below 3 sessions
+	Consistency *float64 `json:"consistency"`
 }
 
 type Action struct {
-	Type      string `json:"type"` // practice | topic | coding | planner | question_bank | exam
+	Type      string `json:"type"`
 	SubjectID string `json:"subject_id"`
 	Unit      string `json:"unit"`
 	TopicID   string `json:"topic_id"`
@@ -180,7 +165,7 @@ type Rec struct {
 	Kind   string  `json:"kind"`
 	Score  float64 `json:"score"`
 	Title  string  `json:"title"`
-	Reason string  `json:"reason"` // the evidence, in words
+	Reason string  `json:"reason"`
 	Action Action  `json:"action"`
 }
 
@@ -206,10 +191,10 @@ type PastExam struct {
 }
 
 type PathStep struct {
-	Kind    string `json:"kind"` // study_topic | practise | review
+	Kind    string `json:"kind"`
 	Title   string `json:"title"`
 	Reason  string `json:"reason"`
-	Minutes int    `json:"minutes"` // a suggestion, not a measurement
+	Minutes int    `json:"minutes"`
 	Action  Action `json:"action"`
 }
 
@@ -222,8 +207,6 @@ type Path struct {
 	Note         string     `json:"note"`
 }
 
-// ---- statistics ----
-
 func ratio(c, n int) *float64 {
 	if n == 0 {
 		return nil
@@ -232,7 +215,6 @@ func ratio(c, n int) *float64 {
 	return &v
 }
 
-// Wilson returns the 95% Wilson score interval for c successes in n trials.
 func Wilson(c, n int) (low, high float64) {
 	if n == 0 {
 		return 0, 1
@@ -266,7 +248,7 @@ func trendFor(r SkillRow) (string, *float64, *float64) {
 		return TrendUnknown, rec, pri
 	}
 	switch d := *rec - *pri; {
-	case d >= TrendDelta-1e-9: // tolerance: 0.6-0.5 is 0.0999... in floating point
+	case d >= TrendDelta-1e-9:
 
 		return TrendImproving, rec, pri
 	case d <= -TrendDelta+1e-9:
@@ -275,8 +257,6 @@ func trendFor(r SkillRow) (string, *float64, *float64) {
 	return TrendSteady, rec, pri
 }
 
-// reviewInterval is a simple expanding-interval rule (Leitner-style): weaker skills come back sooner.
-// It is a heuristic, not a fitted memory model.
 func reviewInterval(level string) int {
 	switch level {
 	case LevelWeak:
@@ -320,7 +300,6 @@ func examInfo(e ExamRow, now time.Time) ExamInfo {
 	return ExamInfo{ID: e.ID, Title: e.Title, Kind: e.Kind, StartsAt: e.StartsAt, DaysLeft: int(math.Ceil(e.StartsAt.Sub(now).Hours() / 24))}
 }
 
-// Analyse builds the report for a student. now is injected so results are reproducible in tests.
 func Analyse(s Snapshot, now time.Time) Report {
 	rep := Report{GeneratedAt: now, Subjects: []SubjectReport{}, Exams: []ExamInfo{}, PastExams: []PastExam{}, Notes: []string{}, Recommendations: []Rec{}}
 	idx := map[string]int{}
@@ -406,7 +385,6 @@ func Analyse(s Snapshot, now time.Time) Report {
 	return rep
 }
 
-// skillOrder: weakest first, then least data, then by name, so the page leads with what needs attention.
 func skillOrder(a, b Skill) bool {
 	rank := map[string]int{LevelWeak: 0, LevelDeveloping: 1, LevelUnknown: 2, LevelStrong: 3}
 	if rank[a.Level] != rank[b.Level] {
@@ -442,7 +420,6 @@ func codingReport(s Snapshot) CodingReport {
 	return c
 }
 
-// urgency multiplies a recommendation's score when the subject has an exam soon.
 func urgency(e *ExamInfo) float64 {
 	if e == nil || e.DaysLeft > ExamSoonDays {
 		return 1
@@ -533,7 +510,7 @@ func recommend(rep Report, s Snapshot) []Rec {
 		}
 		return recs[i].ID < recs[j].ID
 	})
-	// Keep the list varied: at most MaxRecsPerSub per subject.
+
 	out, per := []Rec{}, map[string]int{}
 	for _, r := range recs {
 		if r.Action.SubjectID != "" {
@@ -550,8 +527,6 @@ func recommend(rep Report, s Snapshot) []Rec {
 	return out
 }
 
-// BuildPath orders what to do next in one subject: study what you have not begun, fix weak skills,
-// grade what has no data yet, then keep developing skills warm. Minutes are suggestions.
 func BuildPath(rep Report, s Snapshot, subjectID string) (Path, bool) {
 	var sr *SubjectReport
 	for i := range rep.Subjects {

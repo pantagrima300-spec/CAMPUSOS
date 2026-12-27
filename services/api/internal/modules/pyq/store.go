@@ -12,13 +12,10 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/practice"
 )
 
-// BankCreator is the practice module's create-question operation, so a promoted question passes through
-// exactly the same constraints as one typed in by hand.
 type BankCreator interface {
 	CreateQuestion(ctx context.Context, uid string, in practice.QuestionInput) (string, error)
 }
 
-// PGStore filters every statement by user_id; ids alone never address a row.
 type PGStore struct {
 	pool *pgxpool.Pool
 	bank BankCreator
@@ -95,7 +92,7 @@ func (s *PGStore) CreatePaper(ctx context.Context, uid string, in PaperInput, qs
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pyq:' || $1))`, uid); err != nil {
 		return "", err
 	}
@@ -187,14 +184,12 @@ func (s *PGStore) DeletePaper(ctx context.Context, uid, id string) error {
 	return nil
 }
 
-// Remap re-runs the title matcher for questions whose mapping came from the matcher (or is empty).
-// A mapping the student chose is never touched. It returns how many questions now have a mapping.
 func (s *PGStore) Remap(ctx context.Context, uid, paperID string, nodes []Node) (int, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var ok bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pyq_papers WHERE user_id = $1::uuid AND id = $2::uuid)`, uid, paperID).Scan(&ok); err != nil {
 		return 0, err
@@ -260,7 +255,7 @@ func (s *PGStore) UpdateQuestion(ctx context.Context, uid, id string, e Question
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var subject string
 	if err := tx.QueryRow(ctx, `SELECT subject_id::text FROM pyq_questions WHERE user_id = $1::uuid AND id = $2::uuid FOR UPDATE`, uid, id).Scan(&subject); err != nil {
 		return mapErr(err)
@@ -376,8 +371,6 @@ func (s *PGStore) AnalysisInput(ctx context.Context, uid, subjectID string) (int
 	return papers, pending, qs, nodes, nr.Err()
 }
 
-// Promote adds a confirmed observed question to the student's bank (the student supplies the answer
-// side) and, when it is mapped to a graph node, links the new bank question to that node.
 func (s *PGStore) Promote(ctx context.Context, uid, id string, qi practice.QuestionInput) (string, error) {
 	var nodeTopic *string
 	var nodeID *string
@@ -407,7 +400,7 @@ func (s *PGStore) Promote(ctx context.Context, uid, id string, qi practice.Quest
 		return bankID, ErrAlreadyMade
 	}
 	if nodeID != nil {
-		// Best effort: the link cap is 100 per node, so a full node simply gets no new link.
+
 		_, _ = s.pool.Exec(ctx, `INSERT INTO knowledge_links (user_id, node_id, question_id)
 		 SELECT $1::uuid, $2::uuid, $3::uuid WHERE (SELECT count(*) FROM knowledge_links WHERE user_id = $1::uuid AND node_id = $2::uuid) < 100 ON CONFLICT DO NOTHING`, uid, *nodeID, bankID)
 	}

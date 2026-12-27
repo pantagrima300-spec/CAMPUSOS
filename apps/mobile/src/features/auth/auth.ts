@@ -23,14 +23,11 @@ export async function login(input: LoginRequest): Promise<Session> {
   await startSession(s);
   return s;
 }
-
-/** Revokes the session on the server (best effort) and always clears local credentials. */
 export async function logout(): Promise<void> {
   try {
     const token = await tokenStore.get();
     if (token) await http("/auth/logout", null, { method: "POST", body: { refresh_token: token } });
   } catch {
-    // Offline sign-out still removes local credentials; the server token expires on its own.
   } finally {
     await endSession();
   }
@@ -38,7 +35,6 @@ export async function logout(): Promise<void> {
 
 export const fetchProfile = (signal?: AbortSignal): Promise<Profile> => authedHttp("/me", profileSchema, { signal });
 
-/** 503 "degraded" health bodies are a result, not an error. */
 export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   try {
     return await http("/health", healthResponseSchema, { signal });

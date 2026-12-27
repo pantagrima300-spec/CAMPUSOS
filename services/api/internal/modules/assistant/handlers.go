@@ -26,25 +26,23 @@ const (
 	MaxDocuments    = 50
 	MaxQuestion     = 4000
 	maxSelectedDocs = 10
-	contextChunks   = 6 // excerpts shown to the model for ask / explain / hint
-	readChunks      = 8 // excerpts for quiz / summarise
+	contextChunks   = 6
+	readChunks      = 8
 	candidatePool   = 20
 	historyTurns    = 6
 	defaultTitle    = "New conversation"
 )
 
-// Options configures the handler. Generator and Embedder may be nil: the feature then degrades
-// honestly (see Status) instead of returning invented output.
 type Options struct {
 	Generator Generator
 	Embedder  Embedder
-	// OCR reads scanned PDFs through an external vision model. Nil means scanned PDFs cannot be read.
+
 	OCR        OCR
-	DailyLimit int // questions per student per rolling 24 hours
+	DailyLimit int
 	Now        func() time.Time
-	// Rate-limit bursts (zero = production defaults). Tests raise them; limits stay on.
+
 	AskBurst, UploadBurst int
-	// MinSimilarity drops vector matches below this cosine similarity (0 = keep all).
+
 	MinSimilarity float64
 }
 
@@ -59,12 +57,12 @@ type Handler struct {
 	log    *slog.Logger
 	audit  audit.Func
 
-	dispatch http.Handler // the full API router, set by the server so confirmed actions can run (nil: actions off)
+	dispatch http.Handler
 
 	upLim, askLim, searchLim *limiters
 
 	ocrMu     sync.Mutex
-	ocrActive map[string]bool // students with an OCR run in progress (one at a time, so the daily quota cannot be raced)
+	ocrActive map[string]bool
 }
 
 func NewHandler(s Store, log *slog.Logger, o Options) *Handler {
@@ -86,7 +84,6 @@ func orDefault(v, d int) int {
 	return d
 }
 
-// WithAudit records document and consent events (ids only, never content).
 func (h *Handler) WithAudit(f audit.Func) *Handler { h.audit = f; return h }
 
 func (h *Handler) Routes() http.Handler {
@@ -116,13 +113,11 @@ func (h *Handler) Routes() http.Handler {
 	return r
 }
 
-// ---- plumbing ----
-
 type userFunc func(w http.ResponseWriter, r *http.Request, uid string)
 
 func (h *Handler) user(fn userFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// Uploads and model calls can outlast the server-wide 60 s write timeout.
+
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(150 * time.Second))
 		uid, ok := auth.UserID(r.Context())
 		if !ok {
@@ -142,7 +137,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrProviderBusy):
 		httpx.WriteError(w, &httpx.Error{Status: 503, Code: "ai_busy", Message: "the AI provider is busy; try again in a minute"})
 	case errors.Is(err, ErrProvider), errors.Is(err, context.DeadlineExceeded):
-		h.log.Warn("ai provider failure", "err", err.Error()) // never logs request or response bodies
+		h.log.Warn("ai provider failure", "err", err.Error())
 		httpx.WriteError(w, &httpx.Error{Status: 502, Code: "ai_failed", Message: "the AI provider could not complete this request; try again"})
 	default:
 		httpx.WriteError(w, err)
@@ -172,7 +167,7 @@ func newLimiters(rps float64, burst int) *limiters {
 func (l *limiters) allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if len(l.m) > 5000 { // bound memory: forget idle limiters (they refill to full anyway)
+	if len(l.m) > 5000 {
 		for k, v := range l.m {
 			if v.Tokens() >= float64(l.b) {
 				delete(l.m, k)
@@ -191,7 +186,6 @@ func tooMany() *httpx.Error {
 	return &httpx.Error{Status: 429, Code: "rate_limited", Message: "too many requests; wait a moment and try again"}
 }
 
-// needConsent returns an error unless the student agreed to send text to the AI provider.
 func (h *Handler) needConsent(ctx context.Context, uid string) error {
 	ok, err := h.store.Consent(ctx, uid)
 	if err != nil {
@@ -203,21 +197,19 @@ func (h *Handler) needConsent(ctx context.Context, uid string) error {
 	return nil
 }
 
-// ---- status and consent ----
-
 type statusDTO struct {
-	Generation     bool   `json:"generation"`      // questions can be answered
-	Embeddings     bool   `json:"embeddings"`      // semantic retrieval is on (otherwise keyword only)
-	Model          string `json:"model,omitempty"` // generation model name
+	Generation     bool   `json:"generation"`
+	Embeddings     bool   `json:"embeddings"`
+	Model          string `json:"model,omitempty"`
 	EmbedModel     string `json:"embed_model,omitempty"`
 	Consent        bool   `json:"consent"`
 	DailyLimit     int    `json:"daily_limit"`
 	DailyRemaining int    `json:"daily_remaining"`
 	MaxUploadBytes int    `json:"max_upload_bytes"`
 	MaxDocuments   int    `json:"max_documents"`
-	OCR            bool   `json:"ocr"` // scanned PDFs can be read, by an external vision model, after confirmation
+	OCR            bool   `json:"ocr"`
 	OCRMaxPages    int    `json:"ocr_max_pages"`
-	OCRPagesLeft   int    `json:"ocr_pages_left"` // of today's quota
+	OCRPagesLeft   int    `json:"ocr_pages_left"`
 }
 
 func (h *Handler) status(w http.ResponseWriter, r *http.Request, uid string) {
@@ -268,8 +260,6 @@ func (h *Handler) revokeConsent(w http.ResponseWriter, r *http.Request, uid stri
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---- documents ----
-
 func (h *Handler) listDocuments(w http.ResponseWriter, r *http.Request, uid string) {
 	ds, err := h.store.ListDocuments(r.Context(), uid)
 	if err != nil {
@@ -294,7 +284,7 @@ func (h *Handler) getDocument(w http.ResponseWriter, r *http.Request, uid string
 
 type docResponse struct {
 	Document
-	Warning string `json:"warning,omitempty"` // e.g. embeddings unavailable: keyword search only
+	Warning string `json:"warning,omitempty"`
 }
 
 func cleanFilename(s string) string {
@@ -349,7 +339,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, uid string) {
 	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, MaxUploadBytes+(1<<20))
-	if err := r.ParseMultipartForm(1 << 20); err != nil { // file parts beyond 1 MiB spill to disk, not memory
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			httpx.WriteError(w, &httpx.Error{Status: 413, Code: "too_large", Message: "file is larger than 8 MiB"})
@@ -358,7 +348,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, uid string) {
 		httpx.WriteError(w, httpx.BadRequest("send the file as multipart/form-data with a field named \"file\""))
 		return
 	}
-	defer r.MultipartForm.RemoveAll() //nolint:errcheck
+	defer r.MultipartForm.RemoveAll()
 	f, hdr, err := r.FormFile("file")
 	if err != nil {
 		httpx.WriteError(w, httpx.Validation(map[string]string{"file": "choose a file to upload"}))
@@ -408,8 +398,7 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, uid string) {
 		return
 	}
 	if scanned {
-		// A PDF with no text layer is a scan. Keep it (with its original) so it can be read with OCR later, but
-		// nothing is searchable or analysable until then.
+
 		doc, err := h.store.CreateDocument(r.Context(), uid, NewDocument{
 			Title: title, Filename: filename, Mime: kind.Mime, SubjectID: subjectID, SizeBytes: len(data),
 			PageCount: len(pages), Original: data, NeedsOCR: true,
@@ -458,7 +447,6 @@ func pageCount(k Kind, pages []Page) int {
 	return len(pages)
 }
 
-// joinPages stores pages separated by form feed, so reprocessing keeps true page numbers.
 func joinPages(pages []Page) string {
 	parts := make([]string, len(pages))
 	for i, p := range pages {
@@ -479,8 +467,6 @@ func splitPages(text, mime string) []Page {
 	return pages
 }
 
-// embedChunks adds vectors when an embedder is configured. A provider failure is not fatal: the
-// document is still saved and searchable by keyword, and the warning says so.
 func (h *Handler) embedChunks(ctx context.Context, chunks []Chunk) (out []NewChunk, model, warning string) {
 	out = make([]NewChunk, len(chunks))
 	for i, c := range chunks {
@@ -552,10 +538,8 @@ func (h *Handler) deleteDocument(w http.ResponseWriter, r *http.Request, uid str
 }
 
 type reprocessIn struct {
-	// Method: "stored_text" (default) re-chunks the text already stored; "original" extracts again from the kept
-	// file; "ocr" reads a scanned PDF with the external vision model.
 	Method string `json:"method"`
-	// ConfirmExternal must be true for "ocr": the file leaves this server for a third party.
+
 	ConfirmExternal bool `json:"confirm_external"`
 }
 
@@ -569,7 +553,7 @@ func (h *Handler) reprocess(w http.ResponseWriter, r *http.Request, uid string) 
 		return
 	}
 	var in reprocessIn
-	if r.ContentLength != 0 { // older clients send no body
+	if r.ContentLength != 0 {
 		if err := httpx.DecodeJSON(w, r, &in); err != nil {
 			httpx.WriteError(w, err)
 			return
@@ -687,7 +671,7 @@ func (h *Handler) reprocess(w http.ResponseWriter, r *http.Request, uid string) 
 			return
 		}
 		defer h.ocrDone(uid)
-		// The server's write timeout (60 s) is shorter than an OCR run; extend it for this response only.
+
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(6 * time.Minute))
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 		defer cancel()

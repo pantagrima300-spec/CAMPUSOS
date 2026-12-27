@@ -39,7 +39,7 @@ func bombPDF(decompressed int) []byte {
 }
 
 func TestPDFDecompressionBombIsRefusedBeforeParsing(t *testing.T) {
-	data := bombPDF(80 << 20) // ~160 KiB file that inflates to 80 MiB (budget is 64 MiB)
+	data := bombPDF(80 << 20)
 	if len(data) > 1<<20 {
 		t.Fatalf("test file unexpectedly large: %d", len(data))
 	}
@@ -67,7 +67,7 @@ func TestInflateBudgetCountsAllStreamsAndSparesNormalFiles(t *testing.T) {
 	if err := checkInflateBudget(one, 512<<10); !errors.Is(err, ErrPDFTooComplex) {
 		t.Fatalf("1 MiB stream must exceed a 512 KiB budget, got %v", err)
 	}
-	// Two streams share one budget.
+
 	two := append(append([]byte{}, one...), one...)
 	if err := checkInflateBudget(two, 1500<<10); !errors.Is(err, ErrPDFTooComplex) {
 		t.Fatalf("budget must be shared across streams, got %v", err)

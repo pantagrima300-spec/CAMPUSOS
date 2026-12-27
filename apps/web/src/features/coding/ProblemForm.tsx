@@ -19,7 +19,6 @@ function Area({ label, value, onChange, rows = 3, error, mono }: { label: string
 
 interface TestDraft { input: string; expected_output: string }
 
-/** Add or edit one of your own problems. You write every test, so you can see all of them while solving. */
 export function ProblemForm({ existing, onDone }: { existing?: Problem | undefined; onDone: () => void }) {
   const qc = useQueryClient();
   const [v, setV] = useState({

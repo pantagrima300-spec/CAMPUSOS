@@ -22,7 +22,6 @@ export function OptlabResultScreen({ navigation, route }: NativeStackScreenProps
     if (!active) return;
     const t = setInterval(load.reload, 2000);
     return () => clearInterval(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
   const r = e?.report;

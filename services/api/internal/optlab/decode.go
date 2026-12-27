@@ -6,10 +6,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/planner"
 )
 
-// Decode turns a vector of keys in [0,1] into a schedule. The first half orders the session units; the
-// second half is each unit's preferred day (as a fraction of the horizon). Each unit goes to its preferred
-// day if it fits, otherwise to the next day that has room, so every returned schedule satisfies the hard
-// constraints whatever the keys are. Units that fit nowhere are left unplaced (and cost objective value).
 func (p *Problem) Decode(keys []float64) Schedule {
 	p.prepare()
 	u := len(p.units)
@@ -48,7 +44,7 @@ func (p *Problem) Decode(keys []float64) Schedule {
 			f := free[d][fi]
 			out.Sessions = append(out.Sessions, Session{Task: un.task, Day: d, Start: start, End: start + un.minutes})
 			load[d] += un.minutes
-			// keep the room before (minus a break) and after (after a break) the session
+
 			var rest []planner.Interval
 			if l := (planner.Interval{Start: f.Start, End: start - p.Settings.BreakMinutes}); l.Len() > 0 {
 				rest = append(rest, l)
@@ -71,8 +67,6 @@ func overlap(a, b planner.Interval) int {
 	return 0
 }
 
-// bestSlot picks, among the day's free intervals, the placement of a session of m minutes that overlaps the
-// preferred periods most (earliest on ties). It returns the interval index and the start minute, or -1.
 func (p *Problem) bestSlot(free []planner.Interval, m int) (int, int) {
 	bi, bs, bo := -1, 0, -1
 	for fi, f := range free {
@@ -95,7 +89,7 @@ func (p *Problem) bestSlot(free []planner.Interval, m int) (int, int) {
 			}
 		}
 		if len(p.Preferred) == 0 {
-			return fi, f.Start // earliest fit is as good as any
+			return fi, f.Start
 		}
 	}
 	return bi, bs

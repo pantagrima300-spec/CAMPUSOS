@@ -1,24 +1,19 @@
-/**
- * Design tokens for the mobile app, mirroring apps/web/src/index.css (CampusOS Student Workspace
- * design). Keep the two in sync. Screens never import colours directly: they call `makeStyles`
- * or `useTheme`, so light and dark mode apply everywhere.
- */
 import * as SecureStore from "expo-secure-store";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { StyleSheet, useColorScheme } from "react-native";
 
 export interface Palette {
-  brand600: string; // filled buttons, spinners (white text on top)
-  brand700: string; // brand-coloured text and links
-  brand50: string; // tinted backgrounds (selected rows, active items)
+  brand600: string;
+  brand700: string;
+  brand50: string;
   ink: string;
   inkMuted: string;
-  surface: string; // cards and panels
-  soft: string; // input and subtle fills
-  canvas: string; // screen background
+  surface: string;
+  soft: string;
+  canvas: string;
   line: string;
   onBrand: string;
-  hero: string; // dark violet hero card
+  hero: string;
   onHero: string;
   ok: string;
   okBg: string;
@@ -86,7 +81,6 @@ const STORE_KEY = "campusos.theme";
 
 const ThemeContext = createContext<ThemeValue>({ mode: "light", colors: lightPalette, toggle: () => undefined });
 
-/** Follows the device setting until the student picks a theme; the choice is then remembered. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const system = useColorScheme();
   const [pref, setPref] = useState<Preference>("system");
@@ -97,7 +91,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       .then((v) => {
         if (live && (v === "light" || v === "dark")) setPref(v);
       })
-      .catch(() => undefined); // an unreadable preference just means "follow the device"
+      .catch(() => undefined);
     return () => {
       live = false;
     };
@@ -121,7 +115,6 @@ export function useTheme(): ThemeValue {
 
 type StyleInput = Parameters<typeof StyleSheet.create>[0];
 
-/** Like StyleSheet.create, but the factory receives the active palette; the hook re-creates styles when the theme changes. */
 export function makeStyles<S extends StyleInput>(factory: (colors: Palette) => S & StyleInput): () => Readonly<S> {
   const cache = new Map<Palette, Readonly<S>>();
   return function useStyles() {

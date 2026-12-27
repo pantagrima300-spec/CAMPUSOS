@@ -15,7 +15,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/catalog"
 )
 
-// Options configure the handler. Runner may be nil: problems still work, but running code is refused.
 type Options struct {
 	Runner     Runner
 	Notify     func()
@@ -29,7 +28,6 @@ type Handler struct {
 	audit audit.Func
 }
 
-// WithAudit records each code execution (kind and language only, never the source).
 func (h *Handler) WithAudit(f audit.Func) *Handler { h.audit = f; return h }
 
 func NewHandler(s Store, o Options) *Handler {
@@ -205,7 +203,6 @@ func (h *Handler) deleteProblem(w http.ResponseWriter, r *http.Request, uid stri
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// requireRunner refuses to queue work that nothing can execute, rather than leaving it waiting forever.
 func (h *Handler) requireRunner(w http.ResponseWriter) bool {
 	if h.opt.Runner == nil {
 		httpx.WriteError(w, &httpx.Error{Status: http.StatusServiceUnavailable, Code: "runner_unavailable", Message: "code execution is not configured on this server"})

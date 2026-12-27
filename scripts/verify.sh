@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# One command that runs every check the project relies on, and fails if any of them did not really run.
-#   scripts/verify.sh              full run (needs PostgreSQL, see below)
-#   scripts/verify.sh --no-db      skips the PostgreSQL integration tests and says so; never use this to sign off
-#   scripts/verify.sh --drill      also runs the backup restore drill (needs DB_CONTAINER or PGHOST, see scripts/lib-pg.sh)
-#
-# PostgreSQL: set TEST_DATABASE_URL to a throw-away database (the tests create and delete their own users, and
-# the migration round trip creates scratch databases, so the role needs CREATEDB). If it is unset, the URL is
-# derived from DATABASE_URL in .env by switching the database name to campusos_test.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -23,7 +15,7 @@ done
 redact() { sed -E 's#(://[^:]+:)[^@]+@#\1***@#'; }
 declare -a results
 fail=0
-step() { # step <name> <command...>
+step() {
   local name=$1; shift
   echo; echo "=== $name"
   if "$@"; then results+=("PASS  $name"); else results+=("FAIL  $name"); fail=1; fi
@@ -54,8 +46,6 @@ api_checks() {
   local rc=${PIPESTATUS[0]}
   grep -E '^(FAIL|ok|---.*FAIL|panic)' "$root/.verify-api.log" | grep -v '^ok' | head -40
   if [ $rc -ne 0 ]; then echo "go test failed (full log: .verify-api.log)"; return 1; fi
-  # Skips that are legitimate: they need something this script does not provide (a running code-runner with
-  # Docker images). Any other skip means a test silently did not run.
   local allowed='TestJudgeAgainstRealRunner'
   local pass skipped unexpected
   pass=$(grep -c -- '^--- PASS' "$root/.verify-api.log")

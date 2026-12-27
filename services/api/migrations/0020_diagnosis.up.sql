@@ -1,8 +1,3 @@
--- Evolution Phase 6, slice A: students' verdicts on diagnoses. Diagnoses themselves are computed on request
--- from question_attempts and are NOT stored; only the student's feedback is, because it is the only
--- ground truth we can ever have about why an answer was wrong.
--- (id, user_id) is trivially unique because id is the primary key; the constraint only lets the feedback table
--- use a composite foreign key, so feedback can never point at another student's attempt.
 ALTER TABLE question_attempts ADD CONSTRAINT question_attempts_id_user UNIQUE (id, user_id);
 
 CREATE TABLE diagnosis_feedback (

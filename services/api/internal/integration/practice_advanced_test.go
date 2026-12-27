@@ -23,7 +23,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// Evolution Phase 2 slice A: new written-answer kinds, marks/time/hints, personal collections.
 func TestPracticeAdvancedEndToEnd(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -34,7 +33,7 @@ func TestPracticeAdvancedEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(pool.Close) // registered first so it runs after the user-deleting cleanup below
+	t.Cleanup(pool.Close)
 	if _, err := database.Migrate(ctx, pool, migrations.FS); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +73,6 @@ func TestPracticeAdvancedEndToEnd(t *testing.T) {
 	P := func(p string) string { return "/practice" + p }
 	sub := str(call(201, "POST", "/academics/subjects", tokA, map[string]any{"name": "Operating Systems", "semester": 3}), "id")
 
-	// --- new kinds, marks, estimated time, hints ---
 	long := call(201, "POST", P("/questions"), tokA, map[string]any{
 		"subject_id": sub, "kind": "long", "prompt": "Explain paging and segmentation.", "model_answer": "Paging uses fixed blocks...",
 		"marks": 10, "estimated_minutes": 15, "hints": []string{"Think about fragmentation", "Compare page tables and segment tables"},
@@ -89,26 +87,24 @@ func TestPracticeAdvancedEndToEnd(t *testing.T) {
 	call(422, "POST", P("/questions"), tokA, map[string]any{"subject_id": sub, "kind": "programming", "prompt": "x", "model_answer": "y"})
 	call(422, "POST", P("/questions"), tokA, map[string]any{"subject_id": sub, "kind": "long", "prompt": "p", "model_answer": "m", "marks": 101})
 	call(422, "POST", P("/questions"), tokA, map[string]any{"subject_id": sub, "kind": "long", "prompt": "p", "model_answer": "m", "hints": []string{"1", "2", "3", "4"}})
-	// the database itself refuses a long question without a model answer
+
 	if _, err := pool.Exec(ctx, `UPDATE questions SET model_answer = NULL WHERE id = $1::uuid`, lid); err == nil {
 		t.Fatal("DB accepted a long question with no model answer")
 	}
 
-	// --- update keeps/clears the new fields ---
 	up := call(200, "PUT", P("/questions/"+lid), tokA, map[string]any{"subject_id": sub, "kind": "long", "prompt": "Explain paging and segmentation.", "model_answer": "v2", "hints": []string{}})
 	if up["marks"] != nil || len(up["hints"].([]any)) != 0 || str(up, "model_answer") != "v2" {
 		t.Fatalf("update: %v", up)
 	}
 	call(200, "PUT", P("/questions/"+lid), tokA, map[string]any{"subject_id": sub, "kind": "long", "prompt": "Explain paging and segmentation.", "model_answer": "v2", "marks": 10, "hints": []string{"Think about fragmentation", "Compare tables"}})
 
-	// --- collections ---
 	call(401, "GET", P("/collections"), "", nil)
 	call(422, "POST", P("/collections"), tokA, map[string]any{"name": " "})
 	r := call(201, "POST", P("/collections"), tokA, map[string]any{"name": "Exam week", "description": "last-minute"})
 	cid := str(list(r)[0].(map[string]any), "id")
 	call(409, "POST", P("/collections"), tokA, map[string]any{"name": "exam WEEK"})
 	call(204, "PUT", P("/collections/"+cid+"/questions/"+lid), tokA, nil)
-	call(204, "PUT", P("/collections/"+cid+"/questions/"+lid), tokA, nil) // idempotent
+	call(204, "PUT", P("/collections/"+cid+"/questions/"+lid), tokA, nil)
 	call(204, "PUT", P("/collections/"+cid+"/questions/"+con), tokA, nil)
 	if got := list(call(200, "GET", P("/collections"), tokA, nil))[0].(map[string]any)["questions"]; got != 2.0 {
 		t.Fatalf("collection count: %v", got)
@@ -125,7 +121,6 @@ func TestPracticeAdvancedEndToEnd(t *testing.T) {
 		t.Fatalf("rename: %v", upd)
 	}
 
-	// --- isolation: B cannot see, filter by, change or add to A's collections ---
 	if n := len(list(call(200, "GET", P("/collections"), tokB, nil))); n != 0 {
 		t.Fatalf("B sees %d collections", n)
 	}
@@ -135,12 +130,11 @@ func TestPracticeAdvancedEndToEnd(t *testing.T) {
 	call(404, "GET", P("/questions/"+lid+"/collections"), tokB, nil)
 	bsub := str(call(201, "POST", "/academics/subjects", tokB, map[string]any{"name": "Biology", "semester": 1}), "id")
 	bq := str(call(201, "POST", P("/questions"), tokB, map[string]any{"subject_id": bsub, "kind": "short", "prompt": "p", "model_answer": "m"}), "id")
-	call(404, "PUT", P("/collections/"+cid+"/questions/"+bq), tokA, nil) // A's collection, B's question
+	call(404, "PUT", P("/collections/"+cid+"/questions/"+bq), tokA, nil)
 	if n := len(list(call(200, "GET", P("/questions?collection_id="+cid), tokB, nil))); n != 0 {
 		t.Fatalf("B filtered by A's collection and got %d", n)
 	}
 
-	// --- sessions from a collection, hints and self-graded answers ---
 	sess := call(201, "POST", P("/sessions"), tokA, map[string]any{"collection_id": cid, "count": 10})
 	sid := str(sess, "id")
 	qs := sess["questions"].([]any)
@@ -176,10 +170,9 @@ func TestPracticeAdvancedEndToEnd(t *testing.T) {
 	if res["is_correct"] != true || str(res, "model_answer") != "v2" {
 		t.Fatalf("result: %v", res)
 	}
-	// a collection in someone else's session filter cannot be used
+
 	call(422, "POST", P("/sessions"), tokB, map[string]any{"collection_id": cid, "count": 5})
 
-	// --- deleting a collection keeps the questions; deleting a question leaves collections consistent ---
 	call(204, "DELETE", P("/questions/"+con), tokA, nil)
 	if got := list(call(200, "GET", P("/collections"), tokA, nil))[0].(map[string]any)["questions"]; got != 1.0 {
 		t.Fatalf("count after deleting a question: %v", got)
@@ -188,7 +181,6 @@ func TestPracticeAdvancedEndToEnd(t *testing.T) {
 	call(200, "GET", P("/questions/"+lid), tokA, nil)
 }
 
-// The 0014 rollback must refuse to run while questions of the new kinds exist, and restore 0008's rules.
 func TestPracticeAdvancedDownMigration(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -211,7 +203,7 @@ func TestPracticeAdvancedDownMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, string(down)); err != nil {
 		t.Fatalf("down script on a database without new-kind questions: %v", err)
 	}

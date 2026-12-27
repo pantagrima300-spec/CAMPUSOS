@@ -14,21 +14,14 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/httpx"
 )
 
-// Streamer is implemented by generators that can deliver the answer piece by piece. onDelta is called with
-// each new piece of text, in order; if it returns an error the stream is abandoned with that error. The
-// returned GenResult holds the complete text and usage, as Generate does.
 type Streamer interface {
 	Stream(ctx context.Context, req GenRequest, onDelta func(string) error) (GenResult, error)
 }
 
-// streamClient has no overall timeout: a stream can legitimately run for a minute or more, so its lifetime
-// is bounded by the request context instead.
 func newStreamClient() *http.Client { return &http.Client{} }
 
-// maxStreamLine bounds one SSE line from the provider; a longer one is treated as a broken stream.
 const maxStreamLine = 1 << 20
 
-// Stream calls the Anthropic Messages API with stream=true and parses its server-sent events.
 func (g *AnthropicGenerator) Stream(ctx context.Context, r GenRequest, onDelta func(string) error) (GenResult, error) {
 	payload := map[string]any{"model": g.model, "max_tokens": r.MaxTokens, "system": r.System, "messages": r.Messages, "stream": true}
 	if len(r.Tools) > 0 {
@@ -69,7 +62,7 @@ func (g *AnthropicGenerator) Stream(ctx context.Context, r GenRequest, onDelta f
 		sb       strings.Builder
 		res      GenResult
 		finished bool
-		tools    = map[int]*toolAcc{} // tool_use blocks by index; their input arrives as JSON fragments
+		tools    = map[int]*toolAcc{}
 		order    []int
 	)
 	sc := bufio.NewScanner(resp.Body)
@@ -78,7 +71,7 @@ func (g *AnthropicGenerator) Stream(ctx context.Context, r GenRequest, onDelta f
 		line := sc.Text()
 		data, ok := strings.CutPrefix(line, "data:")
 		if !ok {
-			continue // "event:" names, comments and blank separators carry nothing we need
+			continue
 		}
 		var ev struct {
 			Type  string `json:"type"`
@@ -174,9 +167,6 @@ func (g *AnthropicGenerator) Stream(ctx context.Context, r GenRequest, onDelta f
 	return res, nil
 }
 
-// ---- the streaming endpoint ----
-
-// sse writes server-sent events and flushes each one so the browser sees it at once.
 type sse struct {
 	w  http.ResponseWriter
 	rc *http.ResponseController
@@ -193,29 +183,18 @@ func (s *sse) send(event string, v any) error {
 	return s.rc.Flush()
 }
 
-// askStream is ask with the answer delivered as it is written:
-//
-//	event: start  {user_message}
-//	event: delta  {text}              (zero or more; raw model text, not yet checked)
-//	event: done   {user_message, assistant_message, dropped_citations}
-//	event: error  {code, message}
-//
-// The streamed text is a draft. Citation markers are checked against the supplied sources only once the
-// answer is complete, so the client must replace the draft with assistant_message from "done". If the
-// student stops the request (or the stream fails) nothing is saved, the question is removed and it does
-// not count towards the daily limit.
 func (h *Handler) askStream(w http.ResponseWriter, r *http.Request, uid string) {
-	plan, ok := h.prepareAsk(w, r, uid) // validation, quota and provider-availability errors are plain JSON responses
+	plan, ok := h.prepareAsk(w, r, uid)
 	if !ok {
 		return
 	}
 	rc := http.NewResponseController(w)
-	// The API's WriteTimeout (60 s) is shorter than a long answer; allow this response what the model call may take.
+
 	_ = rc.SetWriteDeadline(time.Now().Add(streamWriteWindow))
 	hdr := w.Header()
 	hdr.Set("Content-Type", "text/event-stream")
 	hdr.Set("Cache-Control", "no-store")
-	hdr.Set("X-Accel-Buffering", "no") // ask proxies not to buffer
+	hdr.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 	out := &sse{w: w, rc: rc}
 	if err := out.send("start", map[string]any{"user_message": plan.user}); err != nil {
@@ -225,7 +204,7 @@ func (h *Handler) askStream(w http.ResponseWriter, r *http.Request, uid string) 
 	fail := func(err error) {
 		plan.undo()
 		if r.Context().Err() != nil {
-			return // the student left or pressed Stop: nobody to tell
+			return
 		}
 		e := &httpx.Error{Status: 502, Code: "ai_error", Message: "the AI provider could not answer; try again"}
 		var he *httpx.Error
@@ -251,7 +230,7 @@ func (h *Handler) askStream(w http.ResponseWriter, r *http.Request, uid string) 
 		req := GenRequest{System: plan.sys, Messages: plan.msgs, MaxTokens: plan.maxTokens, Tools: plan.tools}
 		emit := func(t string) error {
 			if plan.toolOnly {
-				return nil // text is discarded in actions-only mode, so it is never shown as a draft
+				return nil
 			}
 			return out.send("delta", map[string]string{"text": t})
 		}
@@ -259,7 +238,7 @@ func (h *Handler) askStream(w http.ResponseWriter, r *http.Request, uid string) 
 		var err error
 		if st, ok := h.gen.(Streamer); ok {
 			res, err = st.Stream(gctx, req, emit)
-		} else { // a generator that cannot stream still works: the whole answer arrives as one piece
+		} else {
 			if res, err = h.gen.Generate(gctx, req); err == nil && res.Text != "" {
 				err = emit(res.Text)
 			}

@@ -3,7 +3,6 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollVie
 import { SafeAreaView } from "react-native-safe-area-context";
 import { makeStyles, radius, spacing, useTheme } from "../theme";
 
-/** Scrollable, keyboard-aware screen container with safe-area padding. */
 export function Screen({ children }: { children: ReactNode }) {
   const styles = useStyles();
   return (
@@ -113,8 +112,6 @@ export function ErrorBanner({ message }: { message: string }) {
     </View>
   );
 }
-
-/** A single-choice list (mobile replacement for <select>). */
 export function OptionList({
   label,
   options,
@@ -194,8 +191,6 @@ const useStyles = makeStyles((colors) => ({
   toggle: { alignSelf: "flex-start", minHeight: 36, justifyContent: "center", paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.brand50 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.sm, backgroundColor: colors.canvas },
 }));
-
-/** Light/dark switch. The label says what pressing it does, like the web toggle. */
 export function ThemeToggle() {
   const { mode, toggle, colors } = useTheme();
   const styles = useStyles();

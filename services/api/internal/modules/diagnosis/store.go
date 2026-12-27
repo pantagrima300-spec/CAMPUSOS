@@ -50,13 +50,11 @@ type Practice struct {
 }
 
 type Store interface {
-	// Wrong returns the student's attempts with facts loaded. With attemptID it returns that one attempt
-	// (correct or not); otherwise the most recent wrong attempts since the given time, newest first.
 	Load(ctx context.Context, uid, attemptID string, since time.Time, limit int) ([]Item, error)
 	Notes(ctx context.Context, uid string, topics []Topic) ([]Note, error)
 	Practice(ctx context.Context, uid string, it Item, nodeIDs []string) ([]Practice, error)
 	SaveFeedback(ctx context.Context, uid, attemptID string, f Feedback, label, engine string) error
-	// NextOutcomes maps each attempt id to whether the same question's next attempt, at least a day later, was right (absent when there was none).
+
 	NextOutcomes(ctx context.Context, uid string, attemptIDs []string) (map[string]bool, error)
 	LoadCode(ctx context.Context, uid, id string, since time.Time, limit int) ([]CodeItem, error)
 	SaveCodeFeedback(ctx context.Context, uid, id string, f Feedback, label, engine string) error
@@ -122,7 +120,6 @@ SELECT a.id::text, a.question_id::text, q.prompt, COALESCE(sub.name, ''), q.kind
 		}
 	}
 
-	// The student's median answer time, only when there are enough timed answers to mean something.
 	var med *int
 	var n int
 	var m *float64
@@ -134,7 +131,6 @@ SELECT a.id::text, a.question_id::text, q.prompt, COALESCE(sub.name, ''), q.kind
 		med = &v
 	}
 
-	// History per question, evaluated strictly before each attempt.
 	type h struct {
 		at time.Time
 		ok bool
@@ -158,7 +154,6 @@ SELECT a.id::text, a.question_id::text, q.prompt, COALESCE(sub.name, ''), q.kind
 		return nil, err
 	}
 
-	// Topics of each question (non-rejected nodes), then recent accuracy per topic and its prerequisites.
 	topicsOf := map[string][]Topic{}
 	nodeIDs := map[string]bool{}
 	tr, err := s.pool.Query(ctx, `
@@ -181,7 +176,7 @@ SELECT l.question_id::text, n.id::text, n.title FROM knowledge_links l JOIN know
 	if err := tr.Err(); err != nil {
 		return nil, err
 	}
-	prereqsOf := map[string][]Topic{} // node -> its confirmed prerequisites
+	prereqsOf := map[string][]Topic{}
 	if len(nodeIDs) > 0 {
 		ids := keys(nodeIDs)
 		pr, err := s.pool.Query(ctx, `
@@ -205,7 +200,7 @@ SELECT e.from_id::text, p.id::text, p.title FROM knowledge_edges e JOIN knowledg
 			return nil, err
 		}
 	}
-	stats := map[string][2]int{} // node -> attempts, correct (90 days, as of now)
+	stats := map[string][2]int{}
 	if len(nodeIDs) > 0 {
 		sr, err := s.pool.Query(ctx, `
 SELECT l.node_id::text, count(*)::int, (count(*) FILTER (WHERE a.is_correct))::int
@@ -322,9 +317,6 @@ SELECT d.id::text, d.title, n.title FROM knowledge_links l
 	return out, rows.Err()
 }
 
-// Practice suggests up to five of the student's own other questions: on the weak prerequisite when one was
-// found, otherwise on the same topics, otherwise in the same subject. Questions answered wrongly most
-// recently come first, then never-attempted ones.
 func (s *PGStore) Practice(ctx context.Context, uid string, it Item, nodeIDs []string) ([]Practice, error) {
 	out := []Practice{}
 	reason := "On the same topic"

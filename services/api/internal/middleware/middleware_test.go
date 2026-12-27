@@ -154,7 +154,7 @@ func TestClientIP(t *testing.T) {
 			}
 		})
 	}
-	// With no trusted proxies the middleware changes nothing at all.
+
 	var got string
 	h := ClientIP(nil)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = r.RemoteAddr }))
 	req := httptest.NewRequest("GET", "/", nil)
@@ -166,8 +166,6 @@ func TestClientIP(t *testing.T) {
 	}
 }
 
-// Behind a proxy every student arrives from the proxy's address. Without ClientIP they would share one rate
-// limit bucket; with it each real client gets its own.
 func TestRateLimitPerClientBehindProxy(t *testing.T) {
 	_, proxies, _ := net.ParseCIDR("172.28.0.0/24")
 	h := ClientIP([]*net.IPNet{proxies})(RateLimit(0.001, 1)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })))

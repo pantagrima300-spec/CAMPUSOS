@@ -3,10 +3,6 @@ import { ApiRequestError, http } from "./http";
 
 export { ApiRequestError };
 
-/**
- * The readiness endpoint returns a valid health body with HTTP 503 when the
- * database is down, so a 503 carrying a health body is a result, not an error.
- */
 export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   try {
     return await http("/health", healthResponseSchema, { signal });

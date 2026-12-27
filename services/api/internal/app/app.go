@@ -1,5 +1,3 @@
-// Package app wires the API's modules together. The production binary and the integration tests both use
-// Build, so a test of "the whole API" exercises the same wiring that runs in production.
 package app
 
 import (
@@ -37,8 +35,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/server"
 )
 
-// Build constructs every module. Background work it starts (the code-runner worker, optimisation runner)
-// stops when ctx is cancelled.
 func Build(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpool.Pool, version string) (server.Modules, error) {
 	tokens := auth.NewTokenIssuer(cfg.JWTSecret, cfg.AccessTTL)
 	authSvc, err := auth.NewService(auth.NewPGStore(pool, log), tokens, cfg.AccessTTL, cfg.RefreshTTL)
@@ -58,7 +54,7 @@ func Build(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpo
 		emb = assistant.NewOpenAIEmbedder(cfg.AI.EmbedBaseURL, cfg.AI.EmbedAPIKey, cfg.AI.EmbedModel)
 	}
 	if cfg.PDFWorkerPath != "" {
-		// Fail closed: a configured worker that cannot be used must not silently fall back to in-process parsing.
+
 		if st, err := os.Stat(cfg.PDFWorkerPath); err != nil || st.IsDir() {
 			return server.Modules{}, fmt.Errorf("PDF_WORKER_PATH %q is not a usable file", cfg.PDFWorkerPath)
 		}
@@ -72,8 +68,7 @@ func Build(ctx context.Context, cfg config.Config, log *slog.Logger, pool *pgxpo
 		ocr = assistant.NewAnthropicOCR(cfg.AI.BaseURL, cfg.AI.APIKey, cfg.AI.OCRModel)
 	}
 	log.Info("ai assistant", slog.Bool("generation", gen != nil), slog.Bool("embeddings", emb != nil), slog.Bool("ocr", ocr != nil))
-	// Student code never runs in this process. With a runner configured, a worker sends queued submissions to
-	// the separate code-runner service; without one the arena stores problems but refuses to run anything.
+
 	codeStore := coding.NewPGStore(pool)
 	codeOpts := coding.Options{MaxQueued: cfg.Code.MaxQueued, DailyLimit: cfg.Code.DailyLimit}
 	if cfg.Code.RunnerURL != "" {

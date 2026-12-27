@@ -5,22 +5,18 @@ import (
 	"time"
 )
 
-// Timer is the shared focus/break timer. The server is the only clock: it stores either
-// ends_at (running) or remaining_seconds (paused) and clients render from those values.
-// Nothing ticks on the server; "finished" is derived when a running timer's end has passed.
 type Timer struct {
-	Phase            string     `json:"phase"`  // focus | break
-	Status           string     `json:"status"` // idle | running | paused | finished
+	Phase            string     `json:"phase"`
+	Status           string     `json:"status"`
 	DurationSeconds  int        `json:"duration_seconds"`
 	RemainingSeconds int        `json:"remaining_seconds"`
 	EndsAt           *time.Time `json:"ends_at"`
-	ServerTime       time.Time  `json:"server_time"` // lets a client correct for its own clock skew
+	ServerTime       time.Time  `json:"server_time"`
 }
 
-// TimerRow is the persisted state.
 type TimerRow struct {
 	Phase            string
-	Status           string // idle | running | paused
+	Status           string
 	DurationSeconds  int
 	EndsAt           *time.Time
 	RemainingSeconds *int
@@ -33,12 +29,11 @@ const (
 
 var ErrTimerState = errors.New("that is not possible in the timer's current state")
 
-// View derives what clients should see at `now`.
 func (r TimerRow) View(now time.Time) Timer {
 	t := Timer{Phase: r.Phase, Status: r.Status, DurationSeconds: r.DurationSeconds, ServerTime: now.UTC()}
 	switch r.Status {
 	case "running":
-		left := int(r.EndsAt.Sub(now).Seconds() + 0.999) // round up so 0 means truly over
+		left := int(r.EndsAt.Sub(now).Seconds() + 0.999)
 		if left <= 0 {
 			t.Status, t.RemainingSeconds = "finished", 0
 		} else {
@@ -52,10 +47,9 @@ func (r TimerRow) View(now time.Time) Timer {
 	return t
 }
 
-// TimerAction is a request to change the timer.
 type TimerAction struct {
-	Action  string `json:"action"` // start | pause | resume | reset
-	Phase   string `json:"phase"`  // for start
+	Action  string `json:"action"`
+	Phase   string `json:"phase"`
 	Minutes int    `json:"minutes"`
 }
 
@@ -76,8 +70,6 @@ func (a TimerAction) Validate() map[string]string {
 	return f
 }
 
-// Apply returns the next persisted state. Pause and resume preserve the remaining time exactly
-// (to the second); resume on a finished timer is refused rather than silently restarting it.
 func Apply(cur TimerRow, a TimerAction, now time.Time) (TimerRow, error) {
 	switch a.Action {
 	case "start":

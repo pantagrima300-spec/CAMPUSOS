@@ -2,7 +2,7 @@ package auth
 
 import (
 	"context"
-	"crypto/sha1" //nolint:gosec
+	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -15,12 +15,10 @@ import (
 )
 
 func sha1Upper(s string) string {
-	sum := sha1.Sum([]byte(s)) //nolint:gosec
+	sum := sha1.Sum([]byte(s))
 	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
 
-// fakeRange imitates the range endpoint: it knows breached passwords and answers with every suffix sharing the prefix,
-// plus padding rows with count 0, exactly like the real service with Add-Padding.
 func fakeRange(t *testing.T, breached map[string]int) (*httptest.Server, *[]string) {
 	var seen []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -33,7 +31,7 @@ func fakeRange(t *testing.T, breached map[string]int) (*httptest.Server, *[]stri
 				fmt.Fprintf(&b, "%s:%d\r\n", h[5:], n)
 			}
 		}
-		b.WriteString("0000000000000000000000000000000000A:0\r\n") // padding row
+		b.WriteString("0000000000000000000000000000000000A:0\r\n")
 		_, _ = w.Write([]byte(b.String()))
 	}))
 	t.Cleanup(srv.Close)
@@ -66,7 +64,7 @@ func TestPwnedCheckerSendsOnlyAPrefix(t *testing.T) {
 }
 
 func TestPwnedCheckerPaddingRowIsNotAMatch(t *testing.T) {
-	// A padding suffix that happens to equal ours would have count 0 and must not count as breached.
+
 	pw := "zero-count-password"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "%s:0\r\n", sha1Upper(pw)[5:])
@@ -92,14 +90,13 @@ func TestRegisterRefusesBreachedPasswordButFailsOpen(t *testing.T) {
 		t.Fatalf("clean password refused: %v", err)
 	}
 
-	// Service down: registration still works.
 	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(503) }))
 	down.Close()
 	svc.WithBreachCheck(NewPwnedChecker(down.URL), nil)
 	if _, err := svc.Register(ctx, "c@d.co", "correct-horse-battery", "C"); err != nil {
 		t.Fatalf("must fail open when the service is unreachable: %v", err)
 	}
-	// Error status: also fail open.
+
 	bad := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(500) }))
 	defer bad.Close()
 	svc.WithBreachCheck(NewPwnedChecker(bad.URL), nil)
@@ -114,9 +111,9 @@ func TestBreachCheckNotCalledForInvalidRequests(t *testing.T) {
 	defer srv.Close()
 	svc, _ := newSvc(t)
 	svc.WithBreachCheck(NewPwnedChecker(srv.URL), nil)
-	_, _ = svc.Register(context.Background(), "not-an-email", "some-long-password", "X") // bad email
-	_, _ = svc.Register(context.Background(), "a@b.co", "short", "X")                    // too short
-	_, _ = svc.Register(context.Background(), "a@b.co", "password123", "X")              // common list
+	_, _ = svc.Register(context.Background(), "not-an-email", "some-long-password", "X")
+	_, _ = svc.Register(context.Background(), "a@b.co", "short", "X")
+	_, _ = svc.Register(context.Background(), "a@b.co", "password123", "X")
 	if calls.Load() != 0 {
 		t.Fatalf("%d outbound calls for requests that were refused anyway", calls.Load())
 	}

@@ -29,12 +29,11 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// streamGen is a scripted streaming model: it emits pieces, then either finishes, fails, or waits to be cancelled.
 type streamGen struct {
 	mu        sync.Mutex
 	pieces    []string
 	err       error
-	hang      bool // after the first piece, wait until the request is cancelled
+	hang      bool
 	cancelled chan struct{}
 	calls     int
 }
@@ -152,7 +151,6 @@ func TestAssistantStreaming(t *testing.T) {
 	call(204, "PUT", "/assistant/consent", tokA, nil)
 	call(204, "PUT", "/assistant/consent", tokB, nil)
 
-	// A document for Alice so answers can be grounded.
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	part, _ := mw.CreateFormFile("file", "cells.txt")
@@ -194,7 +192,6 @@ func TestAssistantStreaming(t *testing.T) {
 	ask := map[string]any{"content": "Where is ATP made by mitochondria?", "mode": "ask", "document_ids": []string{docID}}
 	startRemaining := remaining(tokA)
 
-	// 1. A normal answer: pieces arrive first as a draft, then "done" carries the checked final message.
 	gen.script([]string{"Mitochondria produce ", "ATP [1] and [7]."}, nil, false)
 	r, err := stream(tokA, conv, ask, nil)
 	if err != nil {
@@ -232,7 +229,6 @@ func TestAssistantStreaming(t *testing.T) {
 		t.Fatalf("saved %d messages, remaining %v (start %v)", messages(tokA, conv), remaining(tokA), startRemaining)
 	}
 
-	// 2. The provider fails after some text: an error event, nothing saved, quota not used.
 	gen.script([]string{"partial "}, assistant.ErrProviderBusy, false)
 	r, _ = stream(tokA, conv, ask, nil)
 	evs = readEvents(t, r.Body)
@@ -245,7 +241,6 @@ func TestAssistantStreaming(t *testing.T) {
 		t.Fatalf("a failed stream left state behind: %d messages, %v remaining", messages(tokA, conv), remaining(tokA))
 	}
 
-	// 3. Nothing to ground on and general knowledge off: answered without calling the model.
 	before := gen.calls
 	r, _ = stream(tokB, conv2, map[string]any{"content": "What is entropy?", "mode": "ask"}, nil)
 	evs = readEvents(t, r.Body)
@@ -254,7 +249,6 @@ func TestAssistantStreaming(t *testing.T) {
 		t.Fatalf("insufficient path: calls %d→%d events %v", before, gen.calls, evs)
 	}
 
-	// 4. Problems found before streaming starts are ordinary JSON errors, and conversations are private.
 	for _, tc := range []struct {
 		name string
 		tok  string
@@ -276,11 +270,10 @@ func TestAssistantStreaming(t *testing.T) {
 			t.Errorf("%s: got %d %s %v, want %d JSON", tc.name, r.StatusCode, r.Header.Get("Content-Type"), e, tc.want)
 		}
 	}
-	if messages(tokB, conv2) != 2 { // only the deterministic answer from case 3 (question + reply)
+	if messages(tokB, conv2) != 2 {
 		t.Fatalf("bob's conversation: %d messages", messages(tokB, conv2))
 	}
 
-	// 5. The student presses Stop mid-answer: the model call is cancelled and nothing is kept or counted.
 	gen.script([]string{"first piece ", "never sent"}, nil, true)
 	cctx, cancel := context.WithCancel(ctx)
 	r, err = stream(tokA, conv, ask, cctx)

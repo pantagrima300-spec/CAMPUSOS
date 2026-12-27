@@ -4,7 +4,6 @@ import { Button, Card, ErrorBanner } from "../../components/ui";
 import { describeError } from "../../lib/forms";
 import { addLink, deleteLink, getLinks, getSuggestions, keys } from "./api";
 
-/** Documents and questions the student has attached to one node, plus word-match suggestions to attach. */
 export function NodePanel({ node, onClose }: { node: KnowledgeNode; onClose: () => void }) {
   const qc = useQueryClient();
   const links = useQuery({ queryKey: keys.links(node.id), queryFn: ({ signal }) => getLinks(node.id, signal) });

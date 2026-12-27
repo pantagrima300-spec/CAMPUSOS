@@ -12,7 +12,7 @@ import (
 )
 
 type fake struct {
-	unis    map[string]University // by slug
+	unis    map[string]University
 	count   int
 	created int
 }
@@ -154,7 +154,7 @@ func TestListsReturnEmptyArrayNotNull(t *testing.T) {
 	}
 }
 
-var _ = auth.UserID // catalog handlers read the user from auth's context
+var _ = auth.UserID
 var _ = http.StatusOK
 
 func TestTaxonomyShape(t *testing.T) {

@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PGStore filters every student-facing statement by user_id; ids alone never address a row.
 type PGStore struct{ pool *pgxpool.Pool }
 
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
@@ -23,8 +22,6 @@ func mapErr(err error) error {
 }
 
 const lease = 2 * time.Minute
-
-// ---- problems ----
 
 func (s *PGStore) ListProblems(ctx context.Context, uid string) ([]Problem, error) {
 	rows, err := s.pool.Query(ctx, `
@@ -96,7 +93,7 @@ func (s *PGStore) CreateProblem(ctx context.Context, uid string, in ProblemInput
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('coding_problems:' || $1))`, uid); err != nil {
 		return "", err
 	}
@@ -123,7 +120,7 @@ func (s *PGStore) UpdateProblem(ctx context.Context, uid, id string, in ProblemI
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `UPDATE coding_problems SET title=$3, statement=$4, difficulty=$5, time_limit_ms=$6, memory_mb=$7 WHERE user_id=$1::uuid AND id=$2::uuid`,
 		uid, id, in.Title, in.Statement, in.Difficulty, in.TimeLimitMS, in.MemoryMB)
 	if err != nil {
@@ -152,15 +149,13 @@ func (s *PGStore) DeleteProblem(ctx context.Context, uid, id string) error {
 	return nil
 }
 
-// ---- submissions ----
-
 func (s *PGStore) Enqueue(ctx context.Context, uid string, n NewSubmission, maxQueued, dailyLimit int) (string, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-	// One writer per student at a time, so the limits below cannot be raced past.
+	defer tx.Rollback(ctx)
+
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('coding_submit:' || $1))`, uid); err != nil {
 		return "", err
 	}
@@ -214,7 +209,7 @@ func (s *PGStore) ListSubmissions(ctx context.Context, uid, problemID string, li
 		if err != nil {
 			return nil, err
 		}
-		x.Source, x.Stdin = "", "" // list views stay small; the detail view has both
+		x.Source, x.Stdin = "", ""
 		out = append(out, x)
 	}
 	return out, rows.Err()
@@ -254,18 +249,14 @@ func (s *PGStore) DeleteSubmission(ctx context.Context, uid, id string) error {
 	return err
 }
 
-// ---- worker side ----
-
 const maxAttempts = 3
 
-// Claim takes the oldest queued submission, or one whose worker stopped heartbeating. A submission that has
-// already been tried maxAttempts times is closed with an internal error instead of being retried forever.
 func (s *PGStore) Claim(ctx context.Context) (*Job, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var id, uid string
 	var attempts int16
 	err = tx.QueryRow(ctx, `
@@ -296,7 +287,7 @@ UPDATE coding_submissions SET status='running', attempts = attempts + 1, started
 	if j.Kind == "run" {
 		j.TimeLimitMS, j.MemoryMB = DefaultRunLimit, DefaultRunMem
 	} else {
-		// The problem may have been deleted since it was submitted: close the submission rather than guess.
+
 		if problemID == nil {
 			if _, err := tx.Exec(ctx, `UPDATE coding_submissions SET status='done', verdict='internal_error', error='The problem was deleted before this submission could be judged.', finished_at=now(), locked_until=NULL WHERE id=$1::uuid`, id); err != nil {
 				return nil, err
@@ -333,7 +324,6 @@ func (s *PGStore) Heartbeat(ctx context.Context, id string) error {
 	return err
 }
 
-// Release puts a running submission back in the queue (after an infrastructure failure).
 func (s *PGStore) Release(ctx context.Context, id string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE coding_submissions SET status='queued', locked_until=NULL WHERE id = $1::uuid AND status = 'running'`, id)
 	return err
@@ -344,7 +334,7 @@ func (s *PGStore) Finish(ctx context.Context, job *Job, f Final) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `
 UPDATE coding_submissions SET status='done', verdict=$2, passed=$3, total=$4, max_time_ms=$5, error=NULLIF($6,''), finished_at=now(), locked_until=NULL
  WHERE id = $1::uuid AND status = 'running'`, job.ID, f.Verdict, f.Passed, f.Total, f.MaxTimeMS, f.Error)
@@ -352,7 +342,7 @@ UPDATE coding_submissions SET status='done', verdict=$2, passed=$3, total=$4, ma
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return nil // the submission was deleted or finished by another worker
+		return nil
 	}
 	for _, r := range f.Results {
 		if _, err := tx.Exec(ctx, `INSERT INTO coding_results (submission_id, user_id, position, verdict, time_ms, stdout, stderr, input, expected) VALUES ($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9)

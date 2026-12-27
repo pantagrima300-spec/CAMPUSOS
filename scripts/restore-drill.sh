@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# Proves a backup restores: dumps the live database (or uses BACKUP_FILE), restores it into a throw-away
-# database and compares the row count of every table plus the applied migration versions.
-#   DB_CONTAINER=campusos-db-1 PGPASSWORD=... scripts/restore-drill.sh [backup.dump]
-# It only creates and drops its own scratch database (campusos_drill_*); the source is read, never changed.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-# shellcheck source=lib-pg.sh
 . "$here/lib-pg.sh"
 
 file=${1:-${BACKUP_FILE:-}}
@@ -25,7 +20,6 @@ cleanup() {
 trap cleanup EXIT
 
 pg psql -d postgres -qc "CREATE DATABASE $scratch" >/dev/null
-# The vector extension must exist before the restore recreates columns of that type.
 pg psql -d "$scratch" -qc "CREATE EXTENSION IF NOT EXISTS vector" >/dev/null 2>&1 || true
 pg pg_restore -d "$scratch" --no-owner --no-privileges --exit-on-error < "$file"
 

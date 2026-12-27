@@ -13,7 +13,6 @@ import (
 	"time"
 )
 
-// RunRequest and RunResponse mirror the code-runner's /v1/run contract.
 type RunRequest struct {
 	Language  string `json:"language"`
 	Source    string `json:"source"`
@@ -23,14 +22,13 @@ type RunRequest struct {
 }
 
 type RunResponse struct {
-	Status   string `json:"status"` // ok, runtime_error, time_limit, memory_limit, output_limit, internal_error
+	Status   string `json:"status"`
 	ExitCode int    `json:"exit_code"`
 	Stdout   string `json:"stdout"`
 	Stderr   string `json:"stderr"`
 	TimeMS   int    `json:"time_ms"`
 }
 
-// Runner executes one program in the sandbox. The only implementation talks HTTP to services/code-runner.
 type Runner interface {
 	Run(ctx context.Context, r RunRequest) (RunResponse, error)
 	Languages(ctx context.Context) ([]Language, error)
@@ -89,7 +87,6 @@ func (h *HTTPRunner) Languages(ctx context.Context) ([]Language, error) {
 	return out.Languages, h.do(ctx, http.MethodGet, "/v1/languages", nil, &out)
 }
 
-// verdictOf maps a runner status to a verdict. "ok" is not a verdict: the caller grades the output.
 func verdictOf(status string) string {
 	switch status {
 	case "time_limit":
@@ -105,11 +102,8 @@ func verdictOf(status string) string {
 	}
 }
 
-// ErrInfrastructure marks a failure that is not the student's fault (runner down, sandbox could not start).
-// The worker retries these instead of recording a verdict.
 var ErrInfrastructure = errors.New("code execution is unavailable")
 
-// Judge runs a claimed job through the runner and returns the final judgement.
 func Judge(ctx context.Context, rn Runner, job *Job, beat func()) (Final, error) {
 	if job.Kind == "run" {
 		res, err := rn.Run(ctx, RunRequest{Language: job.Language, Source: job.Source, Stdin: job.Stdin, TimeoutMS: job.TimeLimitMS, MemoryMB: job.MemoryMB})
@@ -170,7 +164,6 @@ func Judge(ctx context.Context, rn Runner, job *Job, beat func()) (Final, error)
 	return f, nil
 }
 
-// Worker pulls queued submissions and judges them. Run starts n goroutines and returns when ctx ends.
 type Worker struct {
 	Store  Store
 	Runner Runner
@@ -183,7 +176,6 @@ func NewWorker(s Store, r Runner, log *slog.Logger, n int) *Worker {
 	return &Worker{Store: s, Runner: r, Log: log, N: n, wake: make(chan struct{}, 16)}
 }
 
-// Notify tells idle workers that something was queued.
 func (w *Worker) Notify() {
 	select {
 	case w.wake <- struct{}{}:
@@ -229,7 +221,7 @@ func (w *Worker) process(ctx context.Context, job *Job) {
 	f, err := Judge(ctx, w.Runner, job, func() { _ = w.Store.Heartbeat(ctx, job.ID) })
 	if err != nil {
 		w.Log.Warn("judging failed", slog.String("submission", job.ID), slog.String("err", err.Error()))
-		// Put it back for another try; Claim gives up after a few attempts and records an internal error.
+
 		if rerr := w.Store.Release(context.WithoutCancel(ctx), job.ID); rerr != nil {
 			w.Log.Error("release submission", slog.String("err", rerr.Error()))
 		}

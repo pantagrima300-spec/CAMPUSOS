@@ -27,7 +27,6 @@ import { createTopic, deleteTopic, generatePlan, getPlan, getSettings, importTop
 
 type Props<T extends keyof AppStackParams> = NativeStackScreenProps<AppStackParams, T>;
 
-// ---------------------------------------------------------------- This week
 
 function SessionRow({ s, onChange }: { s: StudySession; onChange: (st: StudySession["status"]) => void }) {
   const styles = useStyles();
@@ -125,7 +124,6 @@ export function PlannerScreen({ navigation }: Props<"Planner">) {
   );
 }
 
-// ------------------------------------------------------------------- Topics
 
 const NEXT_STATUS: Record<Topic["status"], { title: string; to: Topic["status"] }[]> = {
   not_started: [{ title: "Start", to: "in_progress" }, { title: "Done", to: "done" }],
@@ -251,7 +249,6 @@ export function PlannerTopicsScreen({ navigation }: Props<"PlannerTopics">) {
   );
 }
 
-// ------------------------------------------------------------- Availability
 
 export function PlannerAvailabilityScreen({ navigation }: Props<"PlannerAvailability">) {
   const styles = useStyles();

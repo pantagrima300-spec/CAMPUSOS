@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// A small corpus written by the developer for this evaluation, NOT drawn from real student documents.
-// It exists to catch regressions in the rules and to report their accuracy honestly: with 20 documents
-// written by the same person who wrote the rules, a high score here says little about unseen documents.
 type labelled struct {
 	name, want, text string
 }
@@ -39,7 +36,7 @@ var corpus = []labelled{
 func TestClassifierCorpus(t *testing.T) {
 	correct := 0
 	var wrong []string
-	byType := map[string][3]int{} // tp, fp, fn
+	byType := map[string][3]int{}
 	for _, d := range corpus {
 		got := Classify(d.text)
 		c := byType[d.want]

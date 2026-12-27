@@ -9,8 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PGStore is the PostgreSQL implementation. Every statement filters on user_id;
-// no method accepts a row id without also requiring the owner.
 type PGStore struct{ pool *pgxpool.Pool }
 
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
@@ -23,7 +21,7 @@ func mapErr(err error) error {
 	if errors.As(err, &pgErr) {
 		switch pgErr.Code {
 		case "23503":
-			return ErrBadSubject // the composite (subject_id, user_id) key did not match
+			return ErrBadSubject
 		case "23505":
 			return ErrDuplicate
 		}
@@ -43,8 +41,6 @@ func collect[T any](rows pgx.Rows, scan func(pgx.Rows) (T, error)) ([]T, error) 
 	}
 	return out, rows.Err()
 }
-
-// ---- subjects ----
 
 const subjectCols = `id::text, name, code, semester, credits::float8, colour, attendance_target`
 
@@ -88,7 +84,7 @@ func (s *PGStore) DeleteSubject(ctx Ctx, uid, id string) error {
 }
 
 func deleteOwned(ctx Ctx, pool *pgxpool.Pool, table, uid, id string) error {
-	// table is always a package constant, never client input.
+
 	tag, err := pool.Exec(ctx, `DELETE FROM `+table+` WHERE id=$2::uuid AND user_id=$1::uuid`, uid, id)
 	if err != nil {
 		return mapErr(err)
@@ -98,8 +94,6 @@ func deleteOwned(ctx Ctx, pool *pgxpool.Pool, table, uid, id string) error {
 	}
 	return nil
 }
-
-// ---- timetable ----
 
 const slotCols = `id::text, subject_id::text, day_of_week, to_char(start_time,'HH24:MI'), to_char(end_time,'HH24:MI'), room, kind`
 
@@ -139,8 +133,6 @@ func (s *PGStore) UpdateSlot(ctx Ctx, uid, id string, in SlotInput) (Slot, error
 func (s *PGStore) DeleteSlot(ctx Ctx, uid, id string) error {
 	return deleteOwned(ctx, s.pool, "timetable_slots", uid, id)
 }
-
-// ---- assignments ----
 
 const assignmentCols = `id::text, subject_id::text, title, notes, due_at, status, completed_at`
 
@@ -189,8 +181,6 @@ func (s *PGStore) DeleteAssignment(ctx Ctx, uid, id string) error {
 	return deleteOwned(ctx, s.pool, "assignments", uid, id)
 }
 
-// ---- exams ----
-
 const examCols = `id::text, subject_id::text, title, kind, starts_at, duration_minutes, location, syllabus_notes, max_marks::float8, marks_obtained::float8`
 
 func scanExam(r pgx.Row) (Exam, error) {
@@ -235,8 +225,6 @@ func (s *PGStore) UpdateExam(ctx Ctx, uid, id string, in ExamInput) (Exam, error
 func (s *PGStore) DeleteExam(ctx Ctx, uid, id string) error {
 	return deleteOwned(ctx, s.pool, "exams", uid, id)
 }
-
-// ---- attendance ----
 
 const attendanceCols = `id::text, subject_id::text, to_char(on_date,'YYYY-MM-DD'), status`
 
@@ -296,8 +284,6 @@ func (s *PGStore) AttendanceCounts(ctx Ctx, uid string) ([]AttendanceSummary, er
 	return collect(rows, scanCounts)
 }
 
-// ---- overview ----
-
 func (s *PGStore) Overview(ctx Ctx, uid string, day, now time.Time) (Overview, error) {
 	o := Overview{Date: day.Format("2006-01-02")}
 	dow := int(day.Weekday())
@@ -349,7 +335,6 @@ func (s *PGStore) Overview(ctx Ctx, uid string, day, now time.Time) (Overview, e
 		return o, err
 	}
 
-	// Attendance for the semester(s) of the student's current subjects, using the workspace semester.
 	rows, err = s.pool.Query(ctx, countsSQL, uid, s.currentSemester(ctx, uid))
 	if err != nil {
 		return o, err
@@ -361,7 +346,6 @@ func (s *PGStore) Overview(ctx Ctx, uid string, day, now time.Time) (Overview, e
 	return o, err
 }
 
-// currentSemester returns the workspace semester, or 0 (all subjects) if none is set.
 func (s *PGStore) currentSemester(ctx Ctx, uid string) int {
 	var sem int16
 	if err := s.pool.QueryRow(ctx, `SELECT current_semester FROM workspaces WHERE user_id=$1::uuid`, uid).Scan(&sem); err != nil {

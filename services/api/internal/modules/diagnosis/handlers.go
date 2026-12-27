@@ -17,7 +17,7 @@ import (
 const (
 	windowDays      = 90
 	maxPatternRows  = 300
-	MinPatternCount = 3 // fewer observations than this are never reported as a pattern
+	MinPatternCount = 3
 )
 
 type Handler struct{ store Store }
@@ -153,9 +153,6 @@ type PatternReport struct {
 	MinCount     int             `json:"min_observations"`
 }
 
-// BuildPatterns counts primary categories over the diagnosed wrong answers. A category is only listed when
-// it has at least MinPatternCount observations, and "unclear" is always listed so that the share of answers
-// we could not explain is visible. Repeated questions are those missed MinPatternCount times or more.
 func BuildPatterns(items []Item) PatternReport {
 	rep := PatternReport{WindowDays: windowDays, WrongAnswers: len(items), Categories: []CategoryCount{}, Repeated: []Repeated{}, MinCount: MinPatternCount}
 	counts := map[string]int{}

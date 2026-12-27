@@ -1,11 +1,3 @@
--- Evolution Phase 2 (slice A): richer question kinds, marks, estimated time, hints and personal
--- collections. Everything stays student-entered; nothing here is presented as official.
---
--- New kinds long, conceptual and interview are self-assessed exactly like short: the student writes
--- a model answer and judges their own attempt. mcq and numerical stay server-graded.
--- Programming practice lives in the Coding Arena and is deliberately not duplicated here.
-
--- The 0008 CHECKs on kind were unnamed, so find them by definition (the only ones that mention 'short').
 DO $$
 DECLARE c record;
 BEGIN

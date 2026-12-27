@@ -1,6 +1,5 @@
 import type { SVGProps } from "react";
 
-/** Small stroke icon set (24x24, currentColor). Decorative: hidden from assistive technology. */
 function Icon({ paths, ...p }: SVGProps<SVGSVGElement> & { paths: string[] }) {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" {...p}>

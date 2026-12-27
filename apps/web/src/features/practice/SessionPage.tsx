@@ -162,7 +162,6 @@ function Summary({ session, onReview }: { session: SessionView; onReview: (i: nu
   );
 }
 
-/** Countdown from the server's own clock: the device clock only measures how long ago it was read. */
 function Timer({ session, onUp }: { session: SessionView; onUp: () => void }) {
   const fetched = useRef(Date.now());
   const [left, setLeft] = useState<number | null>(null);

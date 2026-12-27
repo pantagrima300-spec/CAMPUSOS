@@ -13,7 +13,7 @@ describe("knowledge contracts", () => {
       edges: [contains("1", "u", "t1"), contains("2", "u", "t2"), contains("3", "t1", "s", "suggested"), contains("4", "u", "x")],
     };
     const tree = buildTree(g);
-    expect(tree.map((t) => t.node.title)).toEqual(["Unit 1", "Memory"]); // units first; rejected nodes never appear
+    expect(tree.map((t) => t.node.title)).toEqual(["Unit 1", "Memory"]);
     expect(tree[0]!.children.map((c) => c.node.title)).toEqual(["Arrays", "Strings"]);
     expect(tree[0]!.children[0]!.children[0]!.placementStatus).toBe("suggested");
   });
@@ -27,7 +27,7 @@ describe("knowledge contracts", () => {
     expect(edgeInputSchema.safeParse({ from_id: "a", to_id: "a", kind: "REQUIRES" }).success).toBe(false);
     expect(edgeInputSchema.safeParse({ from_id: "a", to_id: "b", kind: "REQUIRES" }).success).toBe(true);
     expect(graphImportInputSchema.safeParse({ subject_id: "s", text: "  \n" }).success).toBe(false);
-    expect(graphImportInputSchema.safeParse({ subject_id: "s", text: "é".repeat(40000) }).success).toBe(false); // 80,000 bytes
+    expect(graphImportInputSchema.safeParse({ subject_id: "s", text: "é".repeat(40000) }).success).toBe(false);
     expect(countBytes("aé€😀")).toBe(1 + 2 + 3 + 4);
   });
   it("describes confidence without implying a probability", () => {
@@ -48,14 +48,14 @@ describe("knowledge contracts", () => {
     };
     const l = layoutGraph(g);
     const by = Object.fromEntries(l.nodes.map((n) => [n.id, n]));
-    expect(l.nodes.map((n) => n.id)).toEqual(["u", "a", "p"]); // reading order, rejected node absent
+    expect(l.nodes.map((n) => n.id)).toEqual(["u", "a", "p"]);
     expect(by.u!.x).toBe(LAYOUT.pad);
     expect(by.a!.x).toBe(LAYOUT.pad + LAYOUT.colWidth);
     expect(by.p!.y - by.a!.y).toBe(LAYOUT.rowHeight);
-    expect(l.edges.map((e) => e.id)).toEqual(["1", "2", "r1"]); // rejected edge not drawn
-    expect(l.hidden).toBe(1); // the edge to a node outside this subject
+    expect(l.edges.map((e) => e.id)).toEqual(["1", "2", "r1"]);
+    expect(l.hidden).toBe(1);
     expect(l.width).toBeGreaterThan(by.a!.x + by.a!.w);
-    expect(layoutGraph(g)).toEqual(l); // deterministic
+    expect(layoutGraph(g)).toEqual(l);
     expect(layoutGraph({ nodes: [], edges: [] })).toMatchObject({ nodes: [], edges: [], hidden: 0 });
   });
 });

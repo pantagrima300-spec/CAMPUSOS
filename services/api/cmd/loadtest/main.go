@@ -1,12 +1,3 @@
-// Command loadtest measures API latency for a fixed mix of read endpoints. Standard library only.
-//
-//	loadtest -mode register -users 20            create (or reuse) synthetic students
-//	loadtest -mode run -users 20 -c 16 -d 30s    log them in and drive the mix, then print percentiles
-//
-// It is a closed-loop test from one machine: each worker sends the next request when the previous one
-// finishes, so it shows how latency behaves at a given concurrency, not what a real crowd of students would see.
-// Use it only against a throw-away database (it creates users). The password comes from LOAD_PASSWORD
-// (a throw-away value; the default is fine for a scratch database) and is never printed.
 package main
 
 import (
@@ -25,7 +16,6 @@ import (
 	"time"
 )
 
-// The mix: the aggregation-heavy reads students open most. Weights are relative.
 var mix = []struct {
 	path   string
 	weight int
@@ -164,7 +154,7 @@ func run(cl *http.Client, base string, tokens []user, conc int, warm, dur time.D
 				path := strings.NewReplacer("{subject}", u.subject, "{monday}", monday, "{now}", now.Format("2006-01-02T15:04")).Replace(tmpl)
 				p := tmpl
 				if i := strings.Index(p, "?"); i >= 0 {
-					p = p[:i] // report by route, not by each student's query string
+					p = p[:i]
 				}
 				t0 := time.Now()
 				req, _ := http.NewRequest("GET", base+path, nil)

@@ -21,11 +21,10 @@ var validModes = map[Mode]bool{ModeAsk: true, ModeExplain: true, ModeHint: true,
 
 var validLevels = map[string]bool{"beginner": true, "intermediate": true, "advanced": true}
 
-// Source is one retrieved excerpt shown to the model as [Ref].
 type Source struct {
 	Ref   int
 	Title string
-	Page  int // 0 = none
+	Page  int
 	Text  string
 }
 
@@ -61,9 +60,6 @@ func modeInstruction(mode Mode, level string) string {
 	}
 }
 
-// BuildPrompt returns the system prompt and the message list. Document text only ever appears
-// inside <source> tags in the final user turn, never in the system prompt, and has "<" escaped so
-// a document cannot close the tag and impersonate instructions.
 func BuildPrompt(mode Mode, level, question string, sources []Source, allowGeneral bool, history []Msg) (string, []Msg) {
 	sys := systemCore
 	if allowGeneral {
@@ -97,9 +93,6 @@ func escape(s string) string { return strings.ReplaceAll(s, "<", "\u2039") }
 
 var citeRe = regexp.MustCompile(`\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]`)
 
-// ParseCitations validates the model's [n] markers against the sources that were actually supplied.
-// Markers for a number that does not exist are removed from the text (a fabricated reference must not
-// reach the student as if it were real) and counted. Valid refs are returned sorted and unique.
 func ParseCitations(answer string, maxRef int) (cleaned string, refs []int, dropped int) {
 	seen := map[int]bool{}
 	cleaned = citeRe.ReplaceAllStringFunc(answer, func(m string) string {

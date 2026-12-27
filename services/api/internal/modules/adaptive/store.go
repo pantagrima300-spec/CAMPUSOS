@@ -15,8 +15,6 @@ type PGStore struct{ pool *pgxpool.Pool }
 
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
-// Snapshot reads one user's questions with their attempt history, and the confirmed part of their
-// knowledge graph. Every statement filters by user_id; rejected and merely suggested graph items are ignored.
 func (s *PGStore) Snapshot(ctx context.Context, uid, subjectID string) (Snapshot, error) {
 	snap := Snapshot{Nodes: map[string]Node{}}
 	byID := map[string]int{}

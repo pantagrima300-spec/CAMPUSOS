@@ -265,7 +265,6 @@ const ACTION_STATE: Record<string, string> = {
   expired: "Expired. Ask again if you still want it.",
 };
 
-/** One proposal. Nothing is changed until the student presses Confirm; the text shown is the server's rendering of the validated fields. */
 function ActionCard({ action }: { action: AssistantAction }) {
   const qc = useQueryClient();
   const [state, setState] = useState<AssistantAction>(action);
@@ -276,7 +275,7 @@ function ActionCard({ action }: { action: AssistantAction }) {
     onSuccess: (a) => {
       setState(a);
       setErr(null);
-      void qc.invalidateQueries(); // a confirmed action changed data elsewhere in the app
+      void qc.invalidateQueries();
     },
     onError: (e) => setErr(describeError(e).banner),
   });
@@ -377,7 +376,6 @@ const MODE_HINTS: Record<ChatMode, string> = {
   summarise: "Summarise",
 };
 
-/** Dashboard destinations for the empty state; derived from the app navigation so a new page appears here by itself. */
 const JUMP_GROUPS = NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => i.to !== "/assistant") })).filter((g) => g.items.length > 0);
 
 type DateGroup = "Today" | "Previous 7 days" | "Older";
@@ -810,7 +808,6 @@ function QuickActions({ onUpload }: { onUpload: () => void }) {
 
 const fileSize = (n: number) => (n >= 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-/** The compact document list beside the chat: pick what the assistant may read. Uploading and managing happen in the Documents drawer. */
 function DocPanel({ selected, setSelected, onManage }: { selected: string[]; setSelected: (ids: string[]) => void; onManage: () => void }) {
   const docs = useQuery({ queryKey: keys.documents, queryFn: ({ signal }) => listDocuments(signal) });
   const [q, setQ] = useState("");
@@ -905,7 +902,6 @@ export function AssistantPage({ displayName }: { displayName?: string }) {
       {status.data?.consent && (
         <>
           <Chat name={first} selected={selected} setSelected={setSelected} canAnswer={status.data.generation} remaining={status.data.daily_remaining} docsOpen={docsOpen} toggleDocs={() => setDocsOpen((v) => !v)} />
-          {/* The full document tools (upload, excerpts, OCR, reprocess, delete, excerpt search) in a slide-over. Always mounted so uploads and selections persist. */}
           <aside aria-label="Documents" className={`${docsOpen ? "fixed inset-y-0 right-0 z-40 block w-[min(26rem,100vw)] overflow-y-auto bg-canvas p-3 pt-[76px] shadow-xl" : "hidden"}`}>
             <div className="space-y-4">
               <button type="button" className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium" onClick={() => setDocsOpen(false)}>

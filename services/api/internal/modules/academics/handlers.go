@@ -9,10 +9,7 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/catalog"
 )
 
-// Ctx keeps the Store signatures short.
 type Ctx = context.Context
-
-// ---- subjects ----
 
 func (h *Handler) listSubjects(w http.ResponseWriter, r *http.Request, uid string) {
 	sem := 0
@@ -62,8 +59,6 @@ func (h *Handler) deleteSubject(w http.ResponseWriter, r *http.Request, uid stri
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---- timetable ----
-
 func (h *Handler) listSlots(w http.ResponseWriter, r *http.Request, uid string) {
 	items, err := h.store.ListSlots(r.Context(), uid)
 	list(w, items, err)
@@ -102,8 +97,6 @@ func (h *Handler) deleteSlot(w http.ResponseWriter, r *http.Request, uid string)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-
-// ---- assignments ----
 
 func optionalUUID(w http.ResponseWriter, r *http.Request, key string) (string, bool) {
 	v := r.URL.Query().Get(key)
@@ -182,8 +175,6 @@ func (h *Handler) deleteAssignment(w http.ResponseWriter, r *http.Request, uid s
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---- exams ----
-
 func (h *Handler) listExams(w http.ResponseWriter, r *http.Request, uid string) {
 	sub, ok := optionalUUID(w, r, "subject_id")
 	if !ok {
@@ -226,8 +217,6 @@ func (h *Handler) deleteExam(w http.ResponseWriter, r *http.Request, uid string)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
-
-// ---- attendance ----
 
 func (h *Handler) listAttendance(w http.ResponseWriter, r *http.Request, uid string) {
 	sub, ok := optionalUUID(w, r, "subject_id")
@@ -273,7 +262,6 @@ func (h *Handler) deleteAttendance(w http.ResponseWriter, r *http.Request, uid s
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// finishSummaries turns stored counts into the student-facing summary with the maths applied.
 func finishSummaries(rows []AttendanceSummary) []AttendanceSummary {
 	out := make([]AttendanceSummary, 0, len(rows))
 	for _, c := range rows {
@@ -292,8 +280,6 @@ func (h *Handler) attendanceSummary(w http.ResponseWriter, r *http.Request, uid 
 	}
 	list(w, finishSummaries(rows), nil)
 }
-
-// ---- overview ----
 
 func (h *Handler) overview(w http.ResponseWriter, r *http.Request, uid string) {
 	now := h.now().UTC()

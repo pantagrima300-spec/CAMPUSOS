@@ -46,7 +46,7 @@ func TestRankOrdersByReason(t *testing.T) {
 	if len(r.Items) != 3 || r.Items[0].QuestionID != "a-wrong" {
 		t.Fatalf("order: %+v", r.Items)
 	}
-	// the due question (15) ranks below an unseen one (20)
+
 	if r.Items[1].QuestionID != "b-unseen" || r.Items[2].QuestionID != "d-due" {
 		t.Fatalf("order: %v %v", r.Items[1].QuestionID, r.Items[2].QuestionID)
 	}
@@ -64,13 +64,13 @@ func TestConfidenceChangesTheScore(t *testing.T) {
 	if r.Items[0].QuestionID != "sure" || r.Items[0].Score != PtsWrongLast+PtsConfidentWrong || r.Items[1].Score != PtsWrongLast {
 		t.Fatalf("confident-wrong should rank first: %+v", r.Items)
 	}
-	// a correct answer given as a guess is flagged even though it was right
+
 	g := Question{ID: "g", Attempts: 1, Correct: 1, LastCorrect: b(true), LastAt: ago(2), LastConf: i(1)}
 	rg := Rank(Snapshot{Questions: []Question{g}}, now, 5)
 	if len(rg.Items) != 1 || codes(&rg.Items[0]) != "lucky_right,due" || rg.Items[0].Score != PtsLuckyRight+PtsDue {
 		t.Fatalf("lucky right: %+v", rg.Items)
 	}
-	// ... but not on the same day it was answered
+
 	g.LastAt = ago(0)
 	if len(Rank(Snapshot{Questions: []Question{g}}, now, 5).Items) != 0 {
 		t.Fatal("answered today and not due: nothing to suggest")
@@ -103,7 +103,7 @@ func TestPrerequisiteGapPromotesTheFoundation(t *testing.T) {
 	}
 	s := Snapshot{Nodes: graph(), Questions: []Question{
 		wrong("p1", "pointers"), wrong("p2", "pointers"), wrong("p3", "pointers"),
-		{ID: "a1", Nodes: []string{"arrays"}}, // unseen, but its prerequisite is weak
+		{ID: "a1", Nodes: []string{"arrays"}},
 	}}
 	r := Rank(s, now, 10)
 	if find(r, "a1") != nil {
@@ -118,7 +118,7 @@ func TestPrerequisiteGapPromotesTheFoundation(t *testing.T) {
 			t.Fatalf("reason text: %q", x.Text)
 		}
 	}
-	// Too little evidence: two answers do not make a topic weak, so nothing is held back.
+
 	s.Questions = []Question{wrong("p1", "pointers"), wrong("p2", "pointers"), {ID: "a1", Nodes: []string{"arrays"}}}
 	if find(Rank(s, now, 10), "a1") == nil {
 		t.Fatal("two answers are not enough evidence to hold back a question")

@@ -54,13 +54,13 @@ describe("theme", () => {
     const sys = stubSystem(false);
     render(<ThemeProvider><Probe /></ThemeProvider>);
     expect(document.documentElement).not.toHaveClass("dark");
-    sys.change(true); // no choice yet: follows the system
+    sys.change(true);
     expect(screen.getByRole("button")).toHaveTextContent("theme:dark");
-    await userEvent.click(screen.getByRole("button")); // student picks light
+    await userEvent.click(screen.getByRole("button"));
     expect(screen.getByRole("button")).toHaveTextContent("theme:light");
     expect(localStorage.getItem("campusos.theme")).toBe("light");
     expect(document.documentElement).not.toHaveClass("dark");
-    sys.change(true); // explicit choice wins
+    sys.change(true);
     expect(screen.getByRole("button")).toHaveTextContent("theme:light");
   });
 

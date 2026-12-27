@@ -114,7 +114,7 @@ func TestAnthropicStreamHonoursCancellation(t *testing.T) {
 		_, _ = w.Write([]byte("data: {\"type\":\"message_start\",\"message\":{\"model\":\"m\"}}\n\n"))
 		w.(http.Flusher).Flush()
 		close(started)
-		<-r.Context().Done() // the provider keeps the stream open until the caller hangs up
+		<-r.Context().Done()
 	}))
 	defer srv.Close()
 	ctx, cancel := context.WithCancel(context.Background())

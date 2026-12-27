@@ -103,7 +103,6 @@ function Summary({ session, onReview, onFinish, finishing }: { session: SessionV
   );
 }
 
-/** Countdown from the server's clock: the device clock only measures how long ago that reading was taken. */
 function Timer({ session, onUp }: { session: SessionView; onUp: () => void }) {
   const styles = useStyles();
   const fetched = useRef(Date.now());
@@ -141,13 +140,11 @@ export function PracticeSessionScreen({ navigation, route }: NativeStackScreenPr
     setTimeUp(true);
     setIdx(-1);
   }, []);
-  // keep the loaded copy fresh without losing the question the student is on
   useEffect(() => {
     if (load.data) setView(load.data);
   }, [load.data]);
 
   const refresh = async () => setView(await getSession(route.params.id));
-  // Where to start is decided once, from the first load; otherwise answering a question would jump ahead before its feedback is read.
   const start = useRef<number | null>(null);
   if (start.current === null && load.data) {
     const d = load.data;

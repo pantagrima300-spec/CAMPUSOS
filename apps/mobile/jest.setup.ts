@@ -1,4 +1,3 @@
-// In-memory expo-secure-store so screens can run without a device keystore.
 const mockKeystore = new Map<string, string>();
 
 jest.mock("expo-secure-store", () => ({
@@ -10,8 +9,7 @@ jest.mock("expo-secure-store", () => ({
 
 beforeEach(() => {
   mockKeystore.clear();
-  jest.clearAllMocks(); // reset call counts, keep implementations
+  jest.clearAllMocks();
 });
 
-// Full-navigator renders are slow on a loaded machine; the default 5 s made unrelated suites flaky.
 jest.setTimeout(30000);

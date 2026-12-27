@@ -8,7 +8,6 @@ import { useAuth } from "./AuthProvider";
 
 type Errors = Record<string, string>;
 
-/** Maps a failed zod parse to per-field messages (first issue per field). */
 function fieldErrors(issues: { path: PropertyKey[]; message: string }[]): Errors {
   const out: Errors = {};
   for (const i of issues) {
@@ -18,7 +17,6 @@ function fieldErrors(issues: { path: PropertyKey[]; message: string }[]): Errors
   return out;
 }
 
-/** Splits an API failure into field errors and a banner message. */
 export function describeApiError(e: unknown): { fields: Errors; banner: string | null } {
   if (!(e instanceof ApiRequestError)) return { fields: {}, banner: "Something went wrong. Please try again." };
   return Object.keys(e.fields).length > 0 ? { fields: e.fields, banner: null } : { fields: {}, banner: e.message };

@@ -1,20 +1,9 @@
--- Phase 0 identity foundation.
---
--- Product model (student-first, not an ERP):
---   * universities / departments / programmes are SHARED REFERENCE METADATA that
---     helps a student label their own workspace. They do not imply an official
---     partnership or verified institutional record.
---   * users own their data. Ownership (user_id), not an institution, is the
---     isolation boundary for private resources.
-
 CREATE TABLE universities (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     name        text NOT NULL CHECK (length(btrim(name)) > 0),
     slug        text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
     country     text,
-    -- 'seed' = curated reference data, 'student' = entered by a student.
     source      text NOT NULL DEFAULT 'student' CHECK (source IN ('seed', 'student')),
-    -- verified only means the NAME was reviewed; never an institutional partnership.
     verified    boolean NOT NULL DEFAULT false,
     created_at  timestamptz NOT NULL DEFAULT now(),
     updated_at  timestamptz NOT NULL DEFAULT now()
@@ -27,7 +16,6 @@ CREATE TABLE departments (
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now(),
     UNIQUE (university_id, name),
-    -- Lets child rows prove they belong to the same university as the department.
     UNIQUE (id, university_id)
 );
 

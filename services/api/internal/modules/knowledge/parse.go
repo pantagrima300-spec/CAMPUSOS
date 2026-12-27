@@ -7,7 +7,6 @@ import (
 	"unicode/utf8"
 )
 
-// ParsedNode is one suggestion from ParseHierarchy. Parent is an index into the same slice, or -1.
 type ParsedNode struct {
 	Kind       string
 	Title      string
@@ -23,18 +22,12 @@ var (
 	errTooMany = errors.New("too many items in one import")
 )
 
-// Heuristic confidences. They rank how much structure the text itself showed; they are not probabilities
-// and have not been calibrated against anything.
 const (
 	confHeading  = 0.9
 	confNumbered = 0.7
 	confPlain    = 0.5
 )
 
-// ParseHierarchy turns pasted syllabus text into a unit > topic > subtopic outline using only visible cues:
-// "Unit 3: ..." headings, numbering ("1.", "1.1") and indentation. It guesses nothing else: lines without
-// those cues become topics under the current unit, and everything it returns is a suggestion for the student
-// to review. It returns how many lines it skipped (too long, empty after cleaning, or duplicates).
 func ParseHierarchy(text string) (nodes []ParsedNode, skipped int, err error) {
 	type line struct {
 		indent int
@@ -57,7 +50,7 @@ func ParseHierarchy(text string) (nodes []ParsedNode, skipped int, err error) {
 		}
 		lines = append(lines, line{indent, strings.TrimSpace(raw)})
 	}
-	// The shallowest indent among non-heading lines is the topic level.
+
 	minIndent := -1
 	for _, l := range lines {
 		if unitRe.MatchString(l.text) {
@@ -90,7 +83,7 @@ func ParseHierarchy(text string) (nodes []ParsedNode, skipped int, err error) {
 			}
 			unit = add(KindUnit, title, -1, confHeading, "syllabus_import:heading")
 			topic = -1
-			if unit < 0 { // a repeated heading: keep adding under the earlier one
+			if unit < 0 {
 				for i := range nodes {
 					if nodes[i].Kind == KindUnit && strings.EqualFold(nodes[i].Title, title) {
 						unit = i
@@ -114,7 +107,7 @@ func ParseHierarchy(text string) (nodes []ParsedNode, skipped int, err error) {
 		if deep && l.indent > minIndent && conf == confPlain {
 			conf, method = confNumbered, "syllabus_import:indented"
 		}
-		// Items on one line separated by semicolons are siblings.
+
 		for _, part := range strings.Split(body, ";") {
 			if deep && topic >= 0 {
 				add(KindSubtopic, part, topic, conf, method)

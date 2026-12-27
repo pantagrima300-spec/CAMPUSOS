@@ -3,14 +3,11 @@ import type { ZodType } from "zod";
 import { ApiRequestError, http, type HttpOptions } from "./http";
 import { tokenStore } from "./tokenStore";
 
-/** Access token: memory only. Refresh token: secure storage (see tokenStore). */
 let accessToken: string | null = null;
 let inflight: Promise<Session | null> | null = null;
 
-/** Stores a fresh session. Mobile clients must receive a refresh token. */
 export async function startSession(s: Session): Promise<void> {
   if (!s.refresh_token) throw new ApiRequestError("Unexpected response from the server.", 200, "bad_response");
-  // Persist the rotated token BEFORE exposing the session, so a crash cannot leave a stale token behind.
   await tokenStore.set(s.refresh_token);
   accessToken = s.access_token;
 }
@@ -22,11 +19,6 @@ export async function endSession(): Promise<void> {
 
 export const getAccessToken = (): string | null => accessToken;
 
-/**
- * Exchanges the stored refresh token for a new session (single-flight).
- * Resolves null when there is no usable session. A network failure rejects
- * WITHOUT deleting the token, so being offline never signs the student out.
- */
 export function refreshSession(): Promise<Session | null> {
   inflight ??= (async () => {
     const stored = await tokenStore.get();
@@ -48,7 +40,6 @@ export function refreshSession(): Promise<Session | null> {
   return inflight;
 }
 
-/** Authenticated request. On 401 it refreshes once and retries. */
 export async function authedHttp<T>(path: string, schema: ZodType<T> | null, opts: Omit<HttpOptions, "token"> = {}): Promise<T> {
   try {
     return await http(path, schema, { ...opts, token: accessToken });

@@ -58,7 +58,6 @@ function Message({ text, action }: { text: string; action: { title: string; onPr
   );
 }
 
-/** Signed-in area. Students without a workspace see only onboarding. */
 function SignedIn() {
   const styles = useStyles();
   const { profile, error, loading, reload } = useProfile();

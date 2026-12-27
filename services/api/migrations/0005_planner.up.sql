@@ -1,6 +1,3 @@
--- Phase 3: Smart Study Planner. Student-owned, same isolation pattern as Phase 2:
--- children reference their parent through (id, user_id) composite keys.
-
 CREATE TABLE topics (
     id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id           uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -19,7 +16,6 @@ CREATE TABLE topics (
 CREATE UNIQUE INDEX topics_user_subject_title ON topics (user_id, subject_id, lower(title));
 CREATE INDEX topics_user_subject ON topics (user_id, subject_id, sort_order);
 
--- One row per student. Absent means "use the defaults in the API".
 CREATE TABLE planner_settings (
     user_id            uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     max_minutes_per_day integer NOT NULL DEFAULT 240 CHECK (max_minutes_per_day BETWEEN 30 AND 720),
@@ -28,7 +24,6 @@ CREATE TABLE planner_settings (
     updated_at          timestamptz NOT NULL DEFAULT now()
 );
 
--- Weekly recurring windows when the student is willing to study (wall-clock, like the timetable).
 CREATE TABLE availability_windows (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -39,7 +34,6 @@ CREATE TABLE availability_windows (
 );
 CREATE INDEX availability_user_day ON availability_windows (user_id, day_of_week, start_time);
 
--- Scheduled study sessions. Wall-clock date and times, so a session means the same local time on every device.
 CREATE TABLE study_sessions (
     id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,

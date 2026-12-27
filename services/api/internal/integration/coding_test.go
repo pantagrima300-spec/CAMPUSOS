@@ -24,8 +24,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// fakeRunner stands in for the sandbox: the source says what happens and the input is echoed upper-case.
-// "BLOCK" waits until released, so queue limits can be tested without sleeping.
 type fakeRunner struct {
 	gate chan struct{}
 	mu   sync.Mutex
@@ -92,7 +90,7 @@ func TestCodingEndToEnd(t *testing.T) {
 	}
 	ts := mk(coding.Options{Runner: rn, Notify: worker.Notify, MaxQueued: 2, DailyLimit: 1000})
 	defer ts.Close()
-	off := mk(coding.Options{}) // no runner configured
+	off := mk(coding.Options{})
 	defer off.Close()
 	c := client{t: t, base: ts.URL + "/api/v1"}
 	cOff := client{t: t, base: off.URL + "/api/v1"}
@@ -144,7 +142,6 @@ func TestCodingEndToEnd(t *testing.T) {
 		t.Fatalf("status without a runner: %d %v", codeOff, offStatus)
 	}
 
-	// --- problems ---
 	prob := func(title string) map[string]any {
 		return map[string]any{"title": title, "statement": "Print the input in capitals.", "tests": []any{
 			map[string]any{"input": "abc", "expected_output": "ABC"}, map[string]any{"input": "hello world", "expected_output": "HELLO WORLD\n"},
@@ -161,7 +158,7 @@ func TestCodingEndToEnd(t *testing.T) {
 	if n := len(list(call(200, "GET", P("/problems"), tokA, nil))); n != 1 {
 		t.Fatalf("A sees %d problems", n)
 	}
-	// isolation
+
 	if n := len(list(call(200, "GET", P("/problems"), tokB, nil))); n != 0 {
 		t.Fatalf("B sees %d of A's problems", n)
 	}
@@ -182,7 +179,6 @@ func TestCodingEndToEnd(t *testing.T) {
 	call(409, "POST", P("/problems"), tokA, prob("Third"))
 	coding.MaxProblems = old
 
-	// --- no runner: refuse instead of queueing forever ---
 	if code, out := cOff.do("POST", P("/runs"), tokA, map[string]any{"language": "python", "source": "print(1)"}); code != 503 {
 		t.Fatalf("run without runner: %d %v", code, out)
 	}
@@ -192,7 +188,6 @@ func TestCodingEndToEnd(t *testing.T) {
 		t.Fatalf("%d submissions queued with no runner", queued)
 	}
 
-	// --- submit: validation, accepted, wrong answer, time limit, crash ---
 	sub := func(src string) string {
 		out := call(202, "POST", P("/problems/"+pid+"/submissions"), tokA, map[string]any{"language": "python", "source": src})
 		if out["status"] != "queued" || out["kind"] != "submit" || str(out, "problem_title") != "Shout loudly" {
@@ -223,7 +218,7 @@ func TestCodingEndToEnd(t *testing.T) {
 	if crash["verdict"] != "runtime_error" || !strings.Contains(str(crash["results"].([]any)[0].(map[string]any), "stderr"), "boom") {
 		t.Fatalf("crash: %v", crash)
 	}
-	// a wrong answer: change the expected output so the echo no longer matches
+
 	wrong := prob("Wrong")
 	wrong["tests"] = []any{map[string]any{"input": "abc", "expected_output": "nope"}}
 	wid := str(call(200, "PUT", P("/problems/"+pid), tokA, wrong), "id")
@@ -233,7 +228,6 @@ func TestCodingEndToEnd(t *testing.T) {
 		t.Fatalf("wrong answer: %v", wa)
 	}
 
-	// --- free run ---
 	run := call(202, "POST", P("/runs"), tokA, map[string]any{"language": "javascript", "source": "x", "stdin": "hello"})
 	var ran, submitted int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE action = 'code.run:javascript'), count(*) FILTER (WHERE action = 'code.submit:python')
@@ -249,7 +243,6 @@ func TestCodingEndToEnd(t *testing.T) {
 		t.Fatalf("run result: %v", done)
 	}
 
-	// --- history and isolation of submissions ---
 	hist := list(call(200, "GET", P("/submissions?problem_id="+pid), tokA, nil))
 	if len(hist) != 4 {
 		t.Fatalf("history: %d", len(hist))
@@ -263,35 +256,31 @@ func TestCodingEndToEnd(t *testing.T) {
 	call(404, "GET", P("/submissions/"+str(ok, "id")), tokB, nil)
 	call(404, "DELETE", P("/submissions/"+str(ok, "id")), tokB, nil)
 
-	// --- queue limit (2 waiting per student) ---
 	b1 := str(call(202, "POST", P("/runs"), tokA, map[string]any{"language": "python", "source": "BLOCK"}), "id")
 	b2 := str(call(202, "POST", P("/runs"), tokA, map[string]any{"language": "python", "source": "BLOCK"}), "id")
 	call(429, "POST", P("/runs"), tokA, map[string]any{"language": "python", "source": "x"})
-	call(202, "POST", P("/runs"), tokB, map[string]any{"language": "python", "source": "x"}) // B is not affected by A's queue
-	call(409, "DELETE", P("/submissions/"+b1), tokA, nil)                                    // still waiting
+	call(202, "POST", P("/runs"), tokB, map[string]any{"language": "python", "source": "x"})
+	call(409, "DELETE", P("/submissions/"+b1), tokA, nil)
 	close(rn.gate)
 	wait(tokA, b1)
 	wait(tokA, b2)
 	call(204, "DELETE", P("/submissions/"+b1), tokA, nil)
 	call(404, "GET", P("/submissions/"+b1), tokA, nil)
 
-	// --- infrastructure failure: retried, then closed with an internal error, never a wrong verdict ---
 	inf := wait(tokA, str(call(202, "POST", P("/runs"), tokA, map[string]any{"language": "python", "source": "INFRA"}), "id"))
 	if inf["verdict"] != "internal_error" || !strings.Contains(str(inf, "error"), "several tries") {
 		t.Fatalf("infra: %v", inf)
 	}
 
-	// --- deleting a problem keeps its history ---
 	call(204, "DELETE", P("/problems/"+pid), tokA, nil)
 	kept := call(200, "GET", P("/submissions/"+str(ok, "id")), tokA, nil)
 	if kept["problem_id"] != nil || str(kept, "problem_title") != "Shout loudly" || kept["verdict"] != "accepted" {
 		t.Fatalf("history after deleting the problem: %v", kept)
 	}
 
-	// --- store-level checks: daily limit, stale-lock recovery, problem deleted before judging ---
 	var uidA string
 	_ = pool.QueryRow(ctx, `SELECT id::text FROM users WHERE email = $1`, emailA).Scan(&uidA)
-	cancel() // stop the worker so it cannot race the direct Claim calls below
+	cancel()
 	<-workerDone
 	var today int
 	_ = pool.QueryRow(context.Background(), `SELECT count(*) FROM coding_submissions WHERE user_id = $1::uuid`, uidA).Scan(&today)

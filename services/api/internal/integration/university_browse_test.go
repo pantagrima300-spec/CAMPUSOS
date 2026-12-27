@@ -83,7 +83,7 @@ func TestUniversityBrowse(t *testing.T) {
 	_ = tokB
 	tag := strings.ToUpper(suffix[len(suffix)-6:])
 	country, state := "Testland "+tag, "Northshire "+tag
-	// Q ids unique to this run: 9 + the digits of the timestamp.
+
 	q1, q2, q3 := "Q9"+suffix[len(suffix)-9:]+"1", "Q9"+suffix[len(suffix)-9:]+"2", "Q9"+suffix[len(suffix)-9:]+"3"
 	t.Cleanup(func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM universities WHERE external_id IN ($1, $2, $3)`, q1, q2, q3)
@@ -96,7 +96,7 @@ func TestUniversityBrowse(t *testing.T) {
 	if err != nil || ins != 2 || upd != 0 || skip != 1 {
 		t.Fatalf("load: %d %d %d %v", ins, upd, skip, err)
 	}
-	// Re-running updates rather than duplicating.
+
 	if ins, upd, _, err = catalog.LoadUniversities(ctx, pool, strings.NewReader(data)); err != nil || ins != 0 || upd != 2 {
 		t.Fatalf("reload: %d %d %v", ins, upd, err)
 	}
@@ -125,12 +125,11 @@ func TestUniversityBrowse(t *testing.T) {
 		t.Fatalf("by country: %v", byCountry)
 	}
 	byState := objs(call(200, "GET", "/universities?country="+enc(country)+"&state="+enc(state), tokA, nil), "items")
-	// A state filter still lists same-country rows whose state is unknown (after the exact matches), so
-	// universities missing a state in the open data are never hidden.
+
 	if len(byState) != 2 || str(byState[0], "state") != state || str(byState[0], "source") != "open_data" || str(byState[1], "state") != "" {
 		t.Fatalf("by state: %v", byState)
 	}
-	// A student-typed university with a state is stored and found under that state.
+
 	typed := "Typed Private University " + tag
 	t.Cleanup(func() { _, _ = pool.Exec(ctx, `DELETE FROM universities WHERE name = $1`, typed) })
 	mk := call(201, "POST", "/universities", tokA, map[string]any{"name": typed, "country": country, "state": state})

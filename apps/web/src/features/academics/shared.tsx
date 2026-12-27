@@ -8,7 +8,6 @@ export function useSubjects() {
   return useQuery({ queryKey: keys.subjects, queryFn: ({ signal }) => listSubjects(signal) });
 }
 
-/** Wraps a page that needs at least one subject; explains how to proceed otherwise. */
 export function NeedsSubjects({ children }: { children: (subjects: Subject[]) => React.ReactNode }) {
   const q = useSubjects();
   if (q.isPending) return <p role="status" className="text-ink-muted">Loading…</p>;

@@ -86,12 +86,12 @@ func TestClassifyAndMarks(t *testing.T) {
 		want   string
 	}{
 		{"Define a queue", nil, "short"},
-		{"Discuss the process states", m(2), "long"}, // wording beats marks
+		{"Discuss the process states", m(2), "long"},
 		{"Some topic with no verb", m(10), "long"},
 		{"Some topic with no verb", m(2), "short"},
 		{"Differentiate between TCP and UDP", nil, "conceptual"},
 		{"Compute 5 + 7", nil, "numerical"},
-		{"Compute the value", nil, "short"}, // no digits: not numerical
+		{"Compute the value", nil, "short"},
 	}
 	for _, c := range cases {
 		if got := Classify(c.prompt, c.marks); got != c.want {
@@ -175,7 +175,7 @@ func TestAnalyseCountsOnlyWhatWasGivenAndSeparatesObservedFromRecommended(t *tes
 	if !strings.Contains(a.Notice, "not a forecast") {
 		t.Fatal("notice missing")
 	}
-	// questions already in the bank are not suggested again
+
 	qs[1].Promoted, qs[0].Promoted = true, true
 	for _, p := range Analyse("sub", 2, 0, qs, nodes).Recommendations.PracticeSet {
 		if p.ID == "a" || p.ID == "b" {

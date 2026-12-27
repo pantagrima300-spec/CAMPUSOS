@@ -26,7 +26,6 @@ export interface PickedFile {
 }
 export function uploadDocument(file: PickedFile, title: string) {
   const form = new FormData();
-  // React Native reads the file from its uri when it sends the request.
   form.append("file", { uri: file.uri, name: file.name, type: file.mimeType ?? "application/octet-stream" } as unknown as Blob);
   if (title.trim()) form.append("title", title.trim());
   return authedHttp(`${A}/documents`, documentResultSchema, { method: "POST", body: form });

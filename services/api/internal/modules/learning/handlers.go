@@ -12,8 +12,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/auth"
 )
 
-// MasteryFunc and MistakesFunc are the read-only views of the adaptive and diagnosis modules. They are
-// functions so this package depends on neither module; the wire package adapts the real ones.
 type MasteryFunc func(ctx context.Context, uid string, now time.Time) ([]Mastery, error)
 type MistakesFunc func(ctx context.Context, uid string, now time.Time) (Mistakes, error)
 
@@ -22,7 +20,7 @@ type Handler struct {
 	sharing  SharingStore
 	mastery  MasteryFunc
 	mistakes MistakesFunc
-	goals    GoalStore // optional; nil means the goal routes are not mounted
+	goals    GoalStore
 	audit    audit.Func
 	now      func() time.Time
 }
@@ -40,7 +38,6 @@ func (h *Handler) Routes() http.Handler {
 	return r
 }
 
-// revision lists weak-or-due topics the student could add revision for. Read-only: it never touches the plan.
 func (h *Handler) revision(w http.ResponseWriter, r *http.Request) {
 	uid, ok := auth.UserID(r.Context())
 	if !ok {

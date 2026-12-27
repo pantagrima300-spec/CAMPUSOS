@@ -9,7 +9,6 @@ import { fetchHealth } from "../auth/auth";
 import { useAuth } from "../auth/AuthProvider";
 import { useProfile } from "../profile/ProfileProvider";
 
-// Modules not delivered yet (the later phases are not listed here until they are scheduled).
 const UPCOMING: readonly { name: string; summary: string; phase: number }[] = [];
 
 function useHealth() {

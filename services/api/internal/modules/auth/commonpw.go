@@ -2,10 +2,6 @@ package auth
 
 import "strings"
 
-// commonPasswords is a small built-in list of very frequently used passwords of 8+ characters (no network
-// download). It is NOT a breached-password check: it only stops the most obvious choices. Checking against a
-// full breach corpus (for example by k-anonymity range queries) would send data to a third party and needs the
-// owner's decision.
 var commonPasswords = map[string]struct{}{}
 
 func init() {

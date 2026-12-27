@@ -23,7 +23,6 @@ interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
 }
 
-/** Labelled input wired for screen readers: label, hint and error are all announced. */
 export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field({ label, error, hint, id, ...rest }, ref) {
   const autoId = useId();
   const inputId = id ?? autoId;
@@ -83,7 +82,6 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
   );
 }
 
-/** Page heading used across the app: eyebrow trail, display title, optional subtitle and actions. */
 export function PageHeader({ eyebrow, title, subtitle, actions }: { eyebrow?: string; title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
@@ -97,7 +95,6 @@ export function PageHeader({ eyebrow, title, subtitle, actions }: { eyebrow?: st
   );
 }
 
-/** Pill-style section tabs (Academics, Planner). */
 export function pillClass(isActive: boolean) {
   return `inline-flex min-h-10 items-center rounded-lg px-3.5 text-sm font-bold ${isActive ? "bg-tint text-brand" : "border border-line bg-panel text-muted hover:bg-soft hover:text-ink"}`;
 }

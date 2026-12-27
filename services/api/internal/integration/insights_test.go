@@ -93,14 +93,12 @@ func TestInsightsEndToEnd(t *testing.T) {
 	}
 	call(c, 401, "POST", I("/explain"), "", nil)
 
-	// --- a student with nothing gets honest guidance, not numbers ---
 	o := call(c, 200, "GET", I("/overview"), tokB, nil)
 	recs := list2(o, "recommendations")
 	if len(list2(o, "subjects")) != 0 || len(recs) != 1 || recs[0].(map[string]any)["kind"] != "empty_bank" || o["totals"].(map[string]any)["accuracy"] != nil {
 		t.Fatalf("empty overview: %v", o)
 	}
 
-	// --- seed student A ---
 	subA := str(call(c, 201, "POST", "/academics/subjects", tokA, map[string]any{"name": "Data Structures", "semester": 3}), "id")
 	subB := str(call(c, 201, "POST", "/academics/subjects", tokB, map[string]any{"name": "Biology", "semester": 3}), "id")
 	call(c, 200, "POST", "/planner/topics", tokA, map[string]any{"subject_id": subA, "title": "Heaps", "difficulty": 3, "estimated_minutes": 45})
@@ -117,7 +115,7 @@ func TestInsightsEndToEnd(t *testing.T) {
 		}
 		return id
 	}
-	// attempts puts one attempt per question in one new session, daysAgo days back.
+
 	attempts := func(uid string, qs []string, correct int, daysAgo int) {
 		var sid string
 		if err := pool.QueryRow(ctx, `INSERT INTO practice_sessions (user_id) VALUES ($1::uuid) RETURNING id::text`, uid).Scan(&sid); err != nil {
@@ -141,12 +139,12 @@ func TestInsightsEndToEnd(t *testing.T) {
 		return ids
 	}
 	trees := batch(subA, "Trees", 10)
-	attempts(uidA, trees, 3, 1) // 3/10 recently: weak
+	attempts(uidA, trees, 3, 1)
 	graphs := batch(subA, "Graphs", 10)
-	attempts(uidA, graphs[:5], 5, 20) // 5/5 three weeks ago
-	attempts(uidA, graphs[5:], 2, 2)  // 2/5 this week: declining overall developing
+	attempts(uidA, graphs[:5], 5, 20)
+	attempts(uidA, graphs[5:], 2, 2)
 	sorting := batch(subA, "Sorting", 6)
-	attempts(uidA, sorting[:2], 2, 1) // only two attempts: not graded
+	attempts(uidA, sorting[:2], 2, 1)
 	if _, err := pool.Exec(ctx, `INSERT INTO exams (user_id, subject_id, title, kind, starts_at) VALUES ($1::uuid,$2::uuid,'Midterm','midterm', now() + interval '4 days')`, uidA, subA); err != nil {
 		t.Fatal(err)
 	}
@@ -167,9 +165,8 @@ func TestInsightsEndToEnd(t *testing.T) {
 	sub("wrong_answer")
 	sub("wrong_answer")
 	sub("time_limit")
-	sub("internal_error") // the judge's fault: must not count against the student
+	sub("internal_error")
 
-	// --- overview ---
 	o = call(c, 200, "GET", I("/overview"), tokA, nil)
 	tot := o["totals"].(map[string]any)
 	if tot["attempts"] != 22.0 || tot["correct"] != 12.0 || tot["questions"] != 26.0 {
@@ -223,7 +220,6 @@ func TestInsightsEndToEnd(t *testing.T) {
 		}
 	}
 
-	// --- learning path ---
 	p := call(c, 200, "GET", I("/path?subject_id="+subA), tokA, nil)
 	steps := list2(p, "steps")
 	if len(steps) < 3 || steps[0].(map[string]any)["kind"] != "study_topic" || steps[1].(map[string]any)["title"] != "Practise: Trees" || p["total_minutes"].(float64) < 45 {
@@ -232,21 +228,19 @@ func TestInsightsEndToEnd(t *testing.T) {
 	call(c, 422, "GET", I("/path"), tokA, nil)
 	call(c, 422, "GET", I("/path?subject_id=nope"), tokA, nil)
 
-	// --- isolation between students ---
-	call(c, 404, "GET", I("/path?subject_id="+subA), tokB, nil) // B asking for A's subject
+	call(c, 404, "GET", I("/path?subject_id="+subA), tokB, nil)
 	call(c, 404, "GET", I("/path?subject_id="+subB), tokA, nil)
 	ob := call(c, 200, "GET", I("/overview"), tokB, nil)
 	if len(list2(ob, "subjects")) != 0 || ob["coding"].(map[string]any)["problems"] != 0.0 {
 		t.Fatalf("B must see none of A's data: %v", ob)
 	}
 
-	// --- AI explanation: optional, consented, private, bounded ---
-	call(cNo, 503, "POST", I("/explain"), tokA, nil) // no provider configured: the rest still works
+	call(cNo, 503, "POST", I("/explain"), tokA, nil)
 	call(cNo, 200, "GET", I("/overview"), tokA, nil)
 	if st := call(c, 200, "GET", I("/status"), tokA, nil); st["ai"] != true || st["consent"] != false || st["daily_remaining"] != 3.0 {
 		t.Fatalf("status: %v", st)
 	}
-	call(c, 403, "POST", I("/explain"), tokA, nil) // no consent yet
+	call(c, 403, "POST", I("/explain"), tokA, nil)
 	if n, _ := gen.snapshot(); n != 0 {
 		t.Fatal("the model was called without consent")
 	}
@@ -256,7 +250,7 @@ func TestInsightsEndToEnd(t *testing.T) {
 	if err := astore.SetConsent(ctx, uidB, true); err != nil {
 		t.Fatal(err)
 	}
-	call(c, 409, "POST", I("/explain"), tokB, nil) // nothing to explain
+	call(c, 409, "POST", I("/explain"), tokB, nil)
 	gen.set("Trees need work first.", nil)
 	ex := call(c, 200, "POST", I("/explain"), tokA, nil)
 	if ex["text"] != "Trees need work first." || ex["model"] != "fake-model" || !strings.Contains(ex["notice"].(string), "can be wrong") {
@@ -276,7 +270,7 @@ func TestInsightsEndToEnd(t *testing.T) {
 	call(c, 502, "POST", I("/explain"), tokA, nil)
 	gen.set("", assistant.ErrProviderBusy)
 	call(c, 503, "POST", I("/explain"), tokA, nil)
-	call(c, 429, "POST", I("/explain"), tokA, nil) // three uses (one ok, two failures) exhaust the daily limit of 3
+	call(c, 429, "POST", I("/explain"), tokA, nil)
 	if n, _ := gen.snapshot(); n != 3 {
 		t.Fatalf("provider calls: %d", n)
 	}

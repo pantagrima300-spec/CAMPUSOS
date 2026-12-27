@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Store is implemented by PGStore. Every statement filters by the student's id; ids alone never address a row.
 type Store interface {
 	Graph(ctx context.Context, uid, subjectID string) (Graph, error)
 	CreateNode(ctx context.Context, uid string, in NodeInput) (Node, error)
@@ -85,7 +84,6 @@ func collect[T any](rows pgx.Rows, scan func(pgx.Row) (T, error)) ([]T, error) {
 	return out, rows.Err()
 }
 
-// lock serialises writes per student so caps and the one-parent and no-cycle rules cannot be raced past.
 func lock(ctx context.Context, tx pgx.Tx, uid string) error {
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('knowledge:' || $1))`, uid)
 	return err
@@ -96,7 +94,7 @@ func (s *PGStore) inTx(ctx context.Context, uid string, fn func(tx pgx.Tx) error
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if err := lock(ctx, tx, uid); err != nil {
 		return err
 	}
@@ -127,7 +125,6 @@ func getNode(ctx context.Context, q queryer, uid, id string) (Node, error) {
 	return scanNode(q.QueryRow(ctx, `SELECT `+nodeCols+` FROM knowledge_nodes n WHERE n.id = $1::uuid AND n.user_id = $2::uuid`, id, uid))
 }
 
-// topicOwned checks that a planner topic belongs to the student and the subject.
 func topicOK(ctx context.Context, q queryer, uid, subjectID string, topicID *string) error {
 	if topicID == nil {
 		return nil
@@ -141,8 +138,6 @@ func topicOK(ctx context.Context, q queryer, uid, subjectID string, topicID *str
 	}
 	return nil
 }
-
-// ---- reading ----
 
 func (s *PGStore) Graph(ctx context.Context, uid, subjectID string) (Graph, error) {
 	if err := subjectOwned(ctx, s.pool, uid, subjectID); err != nil {
@@ -214,8 +209,6 @@ func (s *PGStore) Graph(ctx context.Context, uid, subjectID string) (Graph, erro
 	return Graph{Nodes: nodes, Edges: edges, External: ext, Links: counts}, nil
 }
 
-// ---- nodes ----
-
 func (s *PGStore) CreateNode(ctx context.Context, uid string, in NodeInput) (Node, error) {
 	var out Node
 	err := s.inTx(ctx, uid, func(tx pgx.Tx) error {
@@ -277,8 +270,6 @@ func (s *PGStore) UpdateNode(ctx context.Context, uid, id string, in NodeUpdate)
 	return out, err
 }
 
-// SetNodeStatus records the student's review. Confirming also confirms the suggested placement of the node
-// under its parent. Rejecting rejects every relationship that touches the node.
 func (s *PGStore) SetNodeStatus(ctx context.Context, uid, id, status string) (Node, error) {
 	var out Node
 	err := s.inTx(ctx, uid, func(tx pgx.Tx) error {
@@ -311,9 +302,6 @@ func (s *PGStore) DeleteNode(ctx context.Context, uid, id string) error {
 	return nil
 }
 
-// ---- edges ----
-
-// reaches reports whether `target` can be reached from `start` by following live edges of one kind.
 func reaches(ctx context.Context, q queryer, uid, kind, start, target, skipEdge string) (bool, error) {
 	var found bool
 	err := q.QueryRow(ctx, `
@@ -329,8 +317,6 @@ func reaches(ctx context.Context, q queryer, uid, kind, start, target, skipEdge 
 	return found, err
 }
 
-// checkLive applies the rules that need existing edges: acyclic hierarchy, prerequisites and ordering, and
-// at most one live parent per node. skipEdge is the edge being re-reviewed, if any.
 func checkLive(ctx context.Context, q queryer, uid, kind, from, to, skipEdge string) error {
 	if kind == EdgeContains || kind == EdgeRequires || kind == EdgeFollows {
 		cyc, err := reaches(ctx, q, uid, kind, to, from, skipEdge)
@@ -353,7 +339,6 @@ func checkLive(ctx context.Context, q queryer, uid, kind, from, to, skipEdge str
 	return nil
 }
 
-// addEdge inserts one edge after all checks. A rejected edge with the same ends is revived instead.
 func addEdge(ctx context.Context, tx pgx.Tx, uid string, from, to Node, kind, origin, status string, method *string, conf *float32) (Edge, error) {
 	if from.Status == StatusRejected || to.Status == StatusRejected {
 		return Edge{}, &ConflictError{"one of these items was rejected"}
@@ -361,7 +346,7 @@ func addEdge(ctx context.Context, tx pgx.Tx, uid string, from, to Node, kind, or
 	if err := checkEdgeShape(kind, from, to); err != nil {
 		return Edge{}, err
 	}
-	if kind == EdgeRelated && from.ID > to.ID { // stored once, in a fixed direction
+	if kind == EdgeRelated && from.ID > to.ID {
 		from, to = to, from
 	}
 	var existing Edge
@@ -421,7 +406,7 @@ func (s *PGStore) SetEdgeStatus(ctx context.Context, uid, id, status string) (Ed
 			return err
 		}
 		if status == StatusConfirmed && cur.Status == StatusRejected {
-			// Reviving a rejected edge: both ends must be live and the rules must still hold.
+
 			from, err := getNode(ctx, tx, uid, cur.FromID)
 			if err != nil {
 				return err
@@ -453,8 +438,6 @@ func (s *PGStore) DeleteEdge(ctx context.Context, uid, id string) error {
 	}
 	return nil
 }
-
-// ---- import and bulk review ----
 
 func (s *PGStore) Import(ctx context.Context, uid, subjectID string, parsed []ParsedNode, skipped int) (ImportResult, error) {
 	res := ImportResult{Skipped: skipped}
@@ -505,7 +488,7 @@ func (s *PGStore) Import(ctx context.Context, uid, subjectID string, parsed []Pa
 					}
 					res.CreatedEdges += int(tag.RowsAffected())
 				}
-			case errors.Is(err, pgx.ErrNoRows): // already there: reuse it as a parent, add nothing
+			case errors.Is(err, pgx.ErrNoRows):
 				res.Skipped++
 				if err := tx.QueryRow(ctx, `SELECT id::text FROM knowledge_nodes WHERE user_id = $1::uuid AND subject_id = $2::uuid AND kind = $3 AND lower(title) = lower($4)`, uid, subjectID, p.Kind, p.Title).Scan(&ids[i]); err != nil {
 					return err
@@ -554,8 +537,6 @@ func (s *PGStore) Bulk(ctx context.Context, uid, subjectID, action string) (Bulk
 	})
 	return res, err
 }
-
-// ---- traversal ----
 
 func (s *PGStore) Prerequisites(ctx context.Context, uid, nodeID string, includeSuggested bool) ([]Prereq, error) {
 	if _, err := getNode(ctx, s.pool, uid, nodeID); err != nil {
@@ -627,7 +608,7 @@ func (s *PGStore) Gaps(ctx context.Context, uid, subjectID string) (GapReport, e
 			return rep, err
 		}
 		if rootTopic == nil || *rootTopic == "not_started" {
-			continue // nothing started here, so no prerequisite can be missing
+			continue
 		}
 		if preTopic == nil {
 			rep.UnlinkedPrerequisites++
@@ -641,8 +622,6 @@ func (s *PGStore) Gaps(ctx context.Context, uid, subjectID string) (GapReport, e
 	}
 	return rep, rows.Err()
 }
-
-// ---- links, suggestions, recommendations ----
 
 func (s *PGStore) Links(ctx context.Context, uid, nodeID string) (Links, error) {
 	if _, err := getNode(ctx, s.pool, uid, nodeID); err != nil {
@@ -759,7 +738,7 @@ func (s *PGStore) Suggestions(ctx context.Context, uid, nodeID string) ([]Sugges
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// Documents are matched on their title and file name only, not their full text.
+
 	rows, err = s.pool.Query(ctx, `SELECT d.id::text, d.title, d.filename FROM documents d
 		WHERE d.user_id = $1::uuid AND (d.subject_id = $2::uuid OR d.subject_id IS NULL)
 		  AND NOT EXISTS (SELECT 1 FROM knowledge_links l WHERE l.node_id = $3::uuid AND l.document_id = d.id)

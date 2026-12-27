@@ -13,18 +13,18 @@ func TestSummarise(t *testing.T) {
 		target                     int
 		status                     string
 		canMiss                    int
-		mustAttend                 *int // nil = none
+		mustAttend                 *int
 	}{
 		{"no classes held", 0, 0, 3, 75, "no_data", 0, nil},
 		{"cancelled only never counts", 0, 0, 10, 75, "no_data", 0, nil},
-		{"comfortably above", 18, 2, 0, 75, "safe", 4, nil}, // 90%; can miss 4: 18/24 = 75%
+		{"comfortably above", 18, 2, 0, 75, "safe", 4, nil},
 		{"exactly on target", 3, 1, 0, 75, "at_edge", 0, nil},
-		{"just below needs one", 5, 2, 0, 75, "below", 0, ptr(1)}, // 71.4%; 6/8 = 75%
-		{"well below", 6, 6, 0, 75, "below", 0, ptr(12)},          // (6+n)/(12+n) >= 0.75 needs n >= 12
-		{"all present", 10, 0, 0, 75, "safe", 3, nil},             // 10/13 = 76.9%
+		{"just below needs one", 5, 2, 0, 75, "below", 0, ptr(1)},
+		{"well below", 6, 6, 0, 75, "below", 0, ptr(12)},
+		{"all present", 10, 0, 0, 75, "safe", 3, nil},
 		{"target 100 reachable only if never absent", 5, 0, 0, 100, "at_edge", 0, nil},
 		{"target 100 after one absence is unreachable", 5, 1, 0, 100, "below", 0, nil},
-		{"low target", 1, 1, 0, 25, "safe", 2, nil}, // 50%; 1/4 = 25% after two more absences
+		{"low target", 1, 1, 0, 25, "safe", 2, nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -39,8 +39,6 @@ func TestSummarise(t *testing.T) {
 	}
 }
 
-// The reported numbers must actually be true: attending n more classes reaches the target,
-// n-1 does not; missing canMiss more keeps it, one more breaks it.
 func TestSummariseIsConsistentWithDefinition(t *testing.T) {
 	meets := func(p, h, target int) bool { return p*100 >= target*h }
 	for target := 1; target <= 99; target += 7 {
@@ -182,7 +180,7 @@ func TestAttendanceInputValidation(t *testing.T) {
 			t.Errorf("%s: expected error on %s", name, c.field)
 		}
 	}
-	for _, d := range []string{"2026-03-10", "2026-03-11", "2026-03-12"} { // tolerate timezones ahead of UTC
+	for _, d := range []string{"2026-03-10", "2026-03-11", "2026-03-12"} {
 		if f := (AttendanceInput{SubjectID: id, OnDate: d, Status: "absent"}).Validate(now); len(f) != 0 {
 			t.Errorf("%s should be accepted: %v", d, f)
 		}

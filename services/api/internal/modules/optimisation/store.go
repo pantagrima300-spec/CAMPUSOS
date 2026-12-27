@@ -11,8 +11,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/optlab"
 )
 
-// PGStore filters every statement by user_id (except the runner's own bookkeeping by id, which only ever
-// receives ids this process created).
 type PGStore struct{ pool *pgxpool.Pool }
 
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
@@ -22,7 +20,7 @@ func (s *PGStore) Create(ctx context.Context, uid, name string, cfg optlab.Confi
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('optlab:' || $1))`, uid); err != nil {
 		return "", err
 	}
@@ -122,7 +120,6 @@ func (s *PGStore) Fail(ctx context.Context, id, msg string) error {
 	return err
 }
 
-// FailStale marks experiments left queued or running by a previous process as failed.
 func (s *PGStore) FailStale(ctx context.Context) (int64, error) {
 	tag, err := s.pool.Exec(ctx, `UPDATE optlab_experiments SET status = 'failed', error = 'The server restarted before this experiment finished. Run it again.', finished_at = now() WHERE status IN ('queued','running')`)
 	if err != nil {

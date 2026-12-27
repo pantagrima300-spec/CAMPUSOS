@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PGStore filters every statement by user_id; ids alone never address a row.
 type PGStore struct{ pool *pgxpool.Pool }
 
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
@@ -58,7 +57,6 @@ func scanQuestion(row scanner) (Question, error) {
 	return q, err
 }
 
-// attachOptions loads options for the given questions in one query.
 func (s *PGStore) attachOptions(ctx context.Context, uid string, qs []Question) error {
 	if len(qs) == 0 {
 		return nil
@@ -86,7 +84,6 @@ func (s *PGStore) attachOptions(ctx context.Context, uid string, qs []Question) 
 	return rows.Err()
 }
 
-// questionWhere builds the WHERE clause for a filter. $1 is always the student's id.
 func questionWhere(f QuestionFilter) (string, []any) {
 	cl := []string{"q.user_id = $1::uuid"}
 	var args []any
@@ -190,8 +187,8 @@ func (s *PGStore) CreateQuestion(ctx context.Context, uid string, in QuestionInp
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-	// Serialise bank-size checks per student so two concurrent creates cannot both pass the cap.
+	defer tx.Rollback(ctx)
+
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('practice_bank:' || $1))`, uid); err != nil {
 		return "", err
 	}
@@ -223,7 +220,7 @@ func (s *PGStore) UpdateQuestion(ctx context.Context, uid, id string, in Questio
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	tag, err := tx.Exec(ctx, `
 UPDATE questions SET subject_id=$3::uuid, topic_id=$4::uuid, unit=$5, kind=$6, prompt=$7, difficulty=$8, source_kind=$9, source_year=$10, source_label=$11,
        explanation=$12, model_answer=$13, numeric_answer=$14, numeric_tolerance=$15, tags=$16, marks=$17, estimated_minutes=$18, hints=$19
@@ -262,7 +259,7 @@ func (s *PGStore) SetBookmark(ctx context.Context, uid, id string, on bool) erro
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 { // missing question, or already bookmarked
+		if tag.RowsAffected() == 0 {
 			var ok bool
 			if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM questions WHERE user_id = $1::uuid AND id = $2::uuid)`, uid, id).Scan(&ok); err != nil {
 				return err
@@ -354,14 +351,12 @@ SELECT sub.id::text, sub.name, sub.colour, COALESCE(q.unit, ''), count(*)::int
 	return f, err
 }
 
-// ---- sessions ----
-
 func (s *PGStore) CreateSession(ctx context.Context, uid string, in SessionInput) (string, error) {
 	where, args := questionWhere(in.filter())
 	all := append([]any{uid}, args...)
 	order := `random()`
 	if in.Order == "needs_work" {
-		// Questions you last got wrong first, then ones never tried, then ones you last got right.
+
 		order = `(CASE WHEN EXISTS (SELECT 1 FROM question_attempts a WHERE a.question_id = q.id AND a.user_id = q.user_id) THEN
 		            (CASE WHEN (SELECT a.is_correct FROM question_attempts a WHERE a.question_id = q.id AND a.user_id = q.user_id ORDER BY a.created_at DESC LIMIT 1) THEN 2 ELSE 0 END)
 		          ELSE 1 END), random()`
@@ -370,7 +365,7 @@ func (s *PGStore) CreateSession(ctx context.Context, uid string, in SessionInput
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	rows, err := tx.Query(ctx, `SELECT q.id::text`+questionFrom+`WHERE `+where+` ORDER BY `+order+fmt.Sprintf(` LIMIT $%d`, len(all)+1), append(all, in.Count)...)
 	if err != nil {
 		return "", err
@@ -492,7 +487,7 @@ SELECT p.id::text, p.status, p.created_at, p.completed_at, p.filters, p.time_lim
 }
 
 func (s *PGStore) RecordAttempt(ctx context.Context, uid, sessionID, questionID string, a Attempt) error {
-	// The session must be active and contain the question; the unique key rejects a second answer.
+
 	tag, err := s.pool.Exec(ctx, `
 INSERT INTO question_attempts (user_id, session_id, question_id, selected_option_id, numeric_response, self_correct, is_correct, seconds, confidence)
 SELECT $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6, $7, $8, $9
@@ -514,8 +509,8 @@ func (s *PGStore) CreateSessionFromQuestions(ctx context.Context, uid string, id
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-	// Keep only this user's questions, preserving the requested order.
+	defer tx.Rollback(ctx)
+
 	rows, err := tx.Query(ctx, `
 SELECT q.id::text FROM unnest($2::uuid[]) WITH ORDINALITY AS w(id, n)
   JOIN questions q ON q.id = w.id AND q.user_id = $1::uuid ORDER BY w.n`, uid, ids)
@@ -580,7 +575,6 @@ func hintsOrEmpty(h []string) []string {
 	return h
 }
 
-// finish fills the fields every question scan needs after the raw columns are read.
 func (q *Question) finish(year, marks, minutes *int16) {
 	if year != nil {
 		y := int(*year)

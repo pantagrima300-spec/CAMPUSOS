@@ -1,6 +1,3 @@
--- Evolution Phase 7B: what a student chooses to show to the members of one study room. Private by default:
--- no row means nothing is shared. A row can only exist while the student is a member of that room, because
--- it references room_members; leaving or being removed deletes the row and so ends visibility at once.
 CREATE TABLE learning_sharing (
     user_id    uuid NOT NULL,
     room_id    uuid NOT NULL,

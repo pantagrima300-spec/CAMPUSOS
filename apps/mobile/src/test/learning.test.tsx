@@ -83,7 +83,7 @@ describe("Learning profile (mobile)", () => {
   it("reveals how a figure is calculated on request", async () => {
     await open();
     await screen.findByText(/Pointers: 13%/);
-    await screen.findByText(/from 6 answers/); // suggestions have loaded, so link 0 is theirs and link 1 is the estimates
+    await screen.findByText(/from 6 answers/);
     expect(screen.queryByText(/Recency-weighted Beta mean/)).toBeNull();
     await fireEvent.press(screen.getAllByText("How this is calculated")[1]!);
     expect(await screen.findByText(/Recency-weighted Beta mean/)).toBeTruthy();

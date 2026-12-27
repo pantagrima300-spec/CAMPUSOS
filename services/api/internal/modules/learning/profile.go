@@ -1,6 +1,3 @@
-// Package learning composes a student's learning profile from data other modules already hold. It measures
-// nothing new: each figure is a documented function of stored rows, withheld (nil, with a reason) when the
-// evidence is too thin, and never merged into a single score or turned into a prediction.
 package learning
 
 import (
@@ -12,21 +9,21 @@ import (
 const (
 	WindowDays         = 90
 	Weeks              = 8
-	MinSubjectAttempts = 10 // answers in a subject before an accuracy is shown
-	MinPlannedSessions = 5  // finished sessions before a completion rate is shown
-	MinActiveDays      = 3  // active days before the consistency figures are called sufficient
-	StaleDays          = 14 // an in-progress topic not studied for this long counts as stale
+	MinSubjectAttempts = 10
+	MinPlannedSessions = 5
+	MinActiveDays      = 3
+	StaleDays          = 14
 )
 
 type SubjectRow struct {
 	ID, Name                     string
 	Done, InProgress, NotStarted int
-	Attempts, Correct            int // practice answers inside the window
+	Attempts, Correct            int
 }
 
 type SessionRow struct {
 	Date    time.Time
-	Status  string // planned | done | skipped
+	Status  string
 	Minutes int
 }
 
@@ -65,9 +62,9 @@ type Mistakes struct {
 type Inputs struct {
 	Now      time.Time
 	Subjects []SubjectRow
-	Answers  map[string]int // UTC date (2006-01-02) -> answers that day
+	Answers  map[string]int
 	Sessions []SessionRow
-	Stale    int // in-progress topics not studied for StaleDays
+	Stale    int
 	Mastery  []Mastery
 	Mistakes Mistakes
 }
@@ -79,16 +76,16 @@ type SubjectProgress struct {
 	TopicsDone      int    `json:"topics_done"`
 	TopicsInProg    int    `json:"topics_in_progress"`
 	TopicsNotStart  int    `json:"topics_not_started"`
-	PlannerDonePct  *int   `json:"planner_done_percent"` // nil when the subject has no topics
+	PlannerDonePct  *int   `json:"planner_done_percent"`
 	PracticeAnswers int    `json:"practice_answers"`
-	AccuracyPct     *int   `json:"practice_accuracy_percent"` // nil below MinSubjectAttempts
+	AccuracyPct     *int   `json:"practice_accuracy_percent"`
 	AccuracyLow     *int   `json:"accuracy_low"`
 	AccuracyHigh    *int   `json:"accuracy_high"`
 	AccuracyReason  string `json:"accuracy_withheld_reason,omitempty"`
 }
 
 type Week struct {
-	Start      string `json:"week_start"` // Monday, UTC
+	Start      string `json:"week_start"`
 	ActiveDays int    `json:"active_days"`
 	Answers    int    `json:"answers"`
 }
@@ -96,7 +93,7 @@ type Week struct {
 type Consistency struct {
 	Weeks        []Week `json:"weeks"`
 	ActiveDays   int    `json:"active_days"`
-	LongestGap   *int   `json:"longest_gap_days"` // nil with fewer than 2 active days
+	LongestGap   *int   `json:"longest_gap_days"`
 	Sufficient   bool   `json:"sufficient"`
 	WithheldNote string `json:"note,omitempty"`
 }
@@ -111,7 +108,7 @@ type WorkWeek struct {
 type Workload struct {
 	Weeks         []WorkWeek `json:"weeks"`
 	FinishedCount int        `json:"finished_sessions"`
-	CompletionPct *int       `json:"completion_percent"` // done / (done + skipped), nil below MinPlannedSessions
+	CompletionPct *int       `json:"completion_percent"`
 	WithheldNote  string     `json:"note,omitempty"`
 }
 
@@ -142,7 +139,6 @@ type Profile struct {
 
 const Statement = "This profile is computed from what you entered and answered in CampusOS. It describes recent activity and your performance on your own questions. It is not an official record, a measure of ability, or a prediction of any exam result."
 
-// wilson is the 95% Wilson score interval for c successes in n trials, in whole percent.
 func wilson(c, n int) (lo, hi int) {
 	const z = 1.96
 	p := float64(c) / float64(n)
@@ -164,7 +160,6 @@ func monday(t time.Time) time.Time {
 	return d.AddDate(0, 0, -((int(d.Weekday()) + 6) % 7))
 }
 
-// Build computes the profile. It is pure so every formula can be tested against hand-computed values.
 func Build(in Inputs) Profile {
 	p := Profile{WindowDays: WindowDays, GeneratedAt: in.Now.UTC(), Mastery: in.Mastery, Mistakes: in.Mistakes, Metrics: metrics(), Statement: Statement}
 	if p.Mastery == nil {
@@ -195,7 +190,6 @@ func Build(in Inputs) Profile {
 		p.Subjects = append(p.Subjects, sp)
 	}
 
-	// Consistency: the current ISO week (Monday start, UTC) and the seven before it.
 	thisWeek := monday(in.Now)
 	first := thisWeek.AddDate(0, 0, -7*(Weeks-1))
 	p.Consistency.Weeks = make([]Week, Weeks)
@@ -229,7 +223,6 @@ func Build(in Inputs) Profile {
 		p.Consistency.WithheldNote = "Fewer than 3 days with practice answers in the last 8 weeks; nothing is inferred about consistency."
 	}
 
-	// Workload per week, from planned study sessions (planned, done and skipped minutes by session date).
 	p.Workload.Weeks = make([]WorkWeek, Weeks)
 	for i := range p.Workload.Weeks {
 		p.Workload.Weeks[i].Start = first.AddDate(0, 0, 7*i).Format("2006-01-02")

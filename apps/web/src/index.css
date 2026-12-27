@@ -2,16 +2,8 @@
 @import "@fontsource-variable/dm-sans";
 @import "@fontsource-variable/manrope";
 
-/* Dark mode is a class on <html> (set before first paint by the script in index.html). */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/*
- * CampusOS design tokens (web), following the CampusOS Student Workspace design: DM Sans for text,
- * Manrope for display headings, a violet brand, soft panels with hairline borders.
- * Every colour below is a CSS variable with a light and a dark value, so all screens switch theme
- * without per-component changes. Text/background pairs meet WCAG AA (4.5:1) in both themes.
- * The mobile app mirrors these values in apps/mobile/src/theme.ts.
- */
 :root {
   --canvas: #f8f8fc;
   --panel: #ffffff;
@@ -64,8 +56,6 @@
   --color-soft: var(--soft);
   --color-tint: var(--tint);
   --color-brand: var(--brand);
-  /* Existing class names keep working: -50 is the soft tint, -700 the readable brand text colour,
-     -600 the solid button colour (the same violet in both themes, with white text). */
   --color-brand-50: var(--tint);
   --color-brand-100: var(--tint);
   --color-brand-600: #6948d8;

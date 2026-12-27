@@ -13,7 +13,6 @@ type PGStore struct{ pool *pgxpool.Pool }
 
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
-// Get loads the profile for userID only; there is no way to address another user.
 func (s *PGStore) Get(ctx context.Context, userID string) (Profile, error) {
 	var (
 		p                      Profile
@@ -61,8 +60,6 @@ func (s *PGStore) UpdateDisplayName(ctx context.Context, userID, name string) er
 	return err
 }
 
-// UpsertWorkspace relies on composite foreign keys so a department must belong to
-// the university and a programme to the department; violations map to ErrInvalidReference.
 func (s *PGStore) UpsertWorkspace(ctx context.Context, userID string, in WorkspaceInput) error {
 	_, err := s.pool.Exec(ctx,
 		`INSERT INTO workspaces (user_id, university_id, department_id, programme_id, current_semester, academic_year)

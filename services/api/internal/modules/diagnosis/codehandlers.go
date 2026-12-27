@@ -36,8 +36,6 @@ type hintView struct {
 	HasNext bool      `json:"has_next"`
 }
 
-// codeOne returns the diagnosis and, with ?hint=1..3, only that hint level. Levels are not stateful: the
-// client reveals them one at a time. Level 3 is the only one that shows a test (the student's own).
 func (h *Handler) codeOne(w http.ResponseWriter, r *http.Request, uid string) {
 	id, ok := attemptID(w, r)
 	if !ok {

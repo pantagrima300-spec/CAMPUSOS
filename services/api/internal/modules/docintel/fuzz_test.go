@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// Fuzz targets for the analysis engine, which runs on text from untrusted uploads and OCR output.
-//   go test ./internal/modules/docintel -run '^$' -fuzz FuzzAnalyse -fuzztime 60s
-
 func FuzzAnalyse(f *testing.F) {
 	f.Add("Unit 1: Introduction\n1.1 Basics\nFigure 1 shows x = y^2\n\nTable  a   b   c", "text_layer", "")
 	f.Add("SYLLABUS\nCourse code CS101\nUnit I\nUnit II", "ocr_vision", "syllabus")

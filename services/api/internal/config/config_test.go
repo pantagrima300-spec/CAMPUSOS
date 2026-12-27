@@ -148,7 +148,7 @@ func TestAuditRetention(t *testing.T) {
 	if c, err := with("90"); err != nil || c.AuditRetention != 90*24*time.Hour {
 		t.Fatalf("90 days: %v %v", c.AuditRetention, err)
 	}
-	// Too short would make the log useless for investigating anything; absurdly long is a typo.
+
 	for _, bad := range []string{"0", "29", "3651", "-5", "a year"} {
 		if _, err := with(bad); err == nil || !strings.Contains(err.Error(), "AUDIT_RETENTION_DAYS") {
 			t.Errorf("%q should be rejected, got %v", bad, err)
@@ -169,7 +169,7 @@ func TestProductionRejectsPlaceholderSecrets(t *testing.T) {
 		if _, err := load(env(prod(secret))); err == nil || !strings.Contains(err.Error(), "JWT_SECRET") {
 			t.Errorf("%s: expected a JWT_SECRET error, got %v", name, err)
 		}
-		// The same value is still accepted outside production, so local setup stays easy.
+
 		m := prod(secret)
 		m["CAMPUSOS_ENV"] = "development"
 		if _, err := load(env(m)); err != nil {

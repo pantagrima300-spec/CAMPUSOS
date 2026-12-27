@@ -1,7 +1,3 @@
-// Package optimisation exposes the Optimisation Research Lab to students: run seeded comparisons of
-// scheduling algorithms on generated study weeks, keep a private history, and export the results. It reads no
-// student data; the instances come from optlab.Generate. Runs are bounded (size, concurrency, count) because
-// they use server CPU.
 package optimisation
 
 import (
@@ -22,7 +18,7 @@ const (
 	MinInstances, MaxInstances = 5, 20
 	MaxRepeats                 = 5
 	MinEvals, MaxEvals         = 200, 5000
-	MaxTotalEvals              = 1_000_000 // instances x repeats x search algorithms x evaluations
+	MaxTotalEvals              = 1_000_000
 	MaxStored                  = 50
 	MaxConcurrent              = 2
 )
@@ -33,7 +29,6 @@ var (
 	ErrBusy     = errors.New("an experiment is already running")
 )
 
-// SearchAlgorithms are the algorithms a student may select. The two greedy baselines always run.
 var SearchAlgorithms = []string{"random", "ga", "pso", "gwo"}
 
 type Input struct {
@@ -121,7 +116,6 @@ func (in Input) Config() optlab.Config {
 	return optlab.Config{Workload: in.Workload, Instances: in.Instances, Repeats: in.Repeats, Evaluation: in.Evaluations, Algorithms: in.Algorithms, Weights: preset, CustomWeights: in.CustomWeights}
 }
 
-// Meta ties a result to everything needed to reproduce it.
 type Meta struct {
 	EngineVersion    string         `json:"engine_version"`
 	GoVersion        string         `json:"go_version"`

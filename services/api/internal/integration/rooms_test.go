@@ -25,7 +25,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// wsClient reads a room socket into a channel so tests can wait for specific events.
 type wsClient struct {
 	conn   *websocket.Conn
 	events chan map[string]any
@@ -70,7 +69,6 @@ func dialWithTicket(t *testing.T, ts *httptest.Server, roomID, ticket, after str
 	return w, nil
 }
 
-// next returns the next event of the given type, skipping presence noise and earlier events.
 func (w *wsClient) next(t *testing.T, typ string) map[string]any {
 	t.Helper()
 	deadline := time.After(5 * time.Second)
@@ -88,7 +86,6 @@ func (w *wsClient) next(t *testing.T, typ string) map[string]any {
 	}
 }
 
-// until reads events until one of typ arrives and returns everything seen before it (excluding presence).
 func (w *wsClient) until(t *testing.T, typ string) (before []string, got map[string]any) {
 	t.Helper()
 	deadline := time.After(5 * time.Second)
@@ -178,7 +175,6 @@ func TestRoomsEndToEnd(t *testing.T) {
 		return out
 	}
 
-	// --- authentication is required everywhere; the socket needs a ticket ---
 	for _, p := range []string{"/rooms", "/rooms/discover", "/blocks"} {
 		call(401, "GET", p, "", nil)
 	}
@@ -187,14 +183,12 @@ func TestRoomsEndToEnd(t *testing.T) {
 		t.Fatalf("a socket without a valid ticket must be refused with 401, got %v", err)
 	}
 
-	// --- two universities: Alice, Bob, Erin, Frank, Dave share one; Carol is elsewhere ---
 	_, u1 := c.do("POST", "/universities", toks["alice"], map[string]any{"name": "Rooms Uni " + suffix})
 	_, u2 := c.do("POST", "/universities", toks["carol"], map[string]any{"name": "Rooms Uni " + suffix + " Other"})
 	for n, u := range map[string]map[string]any{"alice": u1, "bob": u1, "erin": u1, "frank": u1, "dave": u1, "carol": u2} {
 		call(200, "PUT", "/me/workspace", n, map[string]any{"university_id": str(u, "id"), "semester": 4, "academic_year": "2025-26"})
 	}
 
-	// --- create: validation, defaults, private invite room ---
 	call(422, "POST", "/rooms", "alice", map[string]any{"title": " ", "visibility": "private"})
 	call(422, "POST", "/rooms", "alice", map[string]any{"title": "x", "visibility": "public"})
 	call(400, "POST", "/rooms", "alice", map[string]any{"title": "x", "owner_id": ids["bob"]})
@@ -209,7 +203,6 @@ func TestRoomsEndToEnd(t *testing.T) {
 	open := call(201, "POST", "/rooms", "alice", map[string]any{"title": "Open study table", "goal": "OS revision", "visibility": "discoverable"})
 	openID := str(open, "id")
 
-	// --- discovery is scoped to the university and hides private rooms ---
 	found := func(who, q string) []string {
 		var names []string
 		for _, x := range list(call(200, "GET", "/rooms/discover?q="+q, who, nil)) {
@@ -232,16 +225,15 @@ func TestRoomsEndToEnd(t *testing.T) {
 	if got := found("alice", ""); len(got) != 0 {
 		t.Fatalf("you do not discover rooms you are already in: %v", got)
 	}
-	call(404, "POST", "/rooms/"+openID+"/join", "carol", nil)  // wrong university
-	call(404, "POST", "/rooms/"+privID+"/join", "bob", nil)    // private rooms are not joinable by id
-	call(404, "GET", "/rooms/"+privID, "bob", nil)             // non-members cannot even see it exists
-	call(404, "GET", "/rooms/"+privID+"/messages", "bob", nil) // nor read, post or list anything
+	call(404, "POST", "/rooms/"+openID+"/join", "carol", nil)
+	call(404, "POST", "/rooms/"+privID+"/join", "bob", nil)
+	call(404, "GET", "/rooms/"+privID, "bob", nil)
+	call(404, "GET", "/rooms/"+privID+"/messages", "bob", nil)
 	call(404, "POST", "/rooms/"+privID+"/messages", "bob", map[string]any{"content": "hi"})
 	call(404, "GET", "/rooms/"+privID+"/tasks", "bob", nil)
 	call(404, "POST", "/rooms/"+privID+"/ticket", "bob", nil)
 	call(404, "GET", "/rooms/not-a-uuid", "alice", nil)
 
-	// --- joining: by id (discoverable) and by invite code ---
 	call(422, "POST", "/rooms/join", "bob", map[string]any{"invite_code": "short"})
 	call(404, "POST", "/rooms/join", "bob", map[string]any{"invite_code": "ABCDEFGHJK"})
 	bobJoin := call(200, "POST", "/rooms/"+openID+"/join", "bob", nil)
@@ -249,7 +241,7 @@ func TestRoomsEndToEnd(t *testing.T) {
 		t.Fatalf("a plain member must not see the invite code: %v", m)
 	}
 	call(409, "POST", "/rooms/"+openID+"/join", "bob", nil)
-	call(200, "POST", "/rooms/join", "bob", map[string]any{"invite_code": strings.ToLower(code[:5]) + "-" + code[5:]}) // sloppy paste still works
+	call(200, "POST", "/rooms/join", "bob", map[string]any{"invite_code": strings.ToLower(code[:5]) + "-" + code[5:]})
 	call(200, "POST", "/rooms/join", "erin", map[string]any{"invite_code": code})
 	call(200, "POST", "/rooms/"+openID+"/join", "erin", nil)
 	call(200, "POST", "/rooms/"+openID+"/join", "dave", nil)
@@ -260,7 +252,6 @@ func TestRoomsEndToEnd(t *testing.T) {
 		t.Fatalf("joined rooms leave discovery: %v", got)
 	}
 
-	// --- realtime: tickets are single use, only members connect, events reach members ---
 	_, tk := c.do("POST", "/rooms/"+openID+"/ticket", toks["bob"], nil)
 	bob, err := dialWithTicket(t, ts, openID, str(tk, "ticket"), "")
 	if err != nil {
@@ -276,7 +267,6 @@ func TestRoomsEndToEnd(t *testing.T) {
 	}
 	call(404, "POST", "/rooms/"+openID+"/ticket", "carol", nil)
 
-	// --- chat ---
 	call(422, "POST", "/rooms/"+openID+"/messages", "alice", map[string]any{"content": "   "})
 	call(422, "POST", "/rooms/"+openID+"/messages", "alice", map[string]any{"content": strings.Repeat("x", 2001)})
 	m1 := call(201, "POST", "/rooms/"+openID+"/messages", "alice", map[string]any{"content": "  Welcome everyone  "})
@@ -299,16 +289,15 @@ func TestRoomsEndToEnd(t *testing.T) {
 	}
 	call(400, "GET", "/rooms/"+openID+"/messages?limit=1000", "erin", nil)
 	call(400, "GET", "/rooms/"+openID+"/messages?before_seq=abc", "erin", nil)
-	call(403, "DELETE", "/rooms/"+openID+"/messages/"+str(hist[1].(map[string]any), "id"), "erin", nil)  // not hers
-	call(204, "DELETE", "/rooms/"+openID+"/messages/"+str(hist[1].(map[string]any), "id"), "alice", nil) // moderator may
-	bob.next(t, "message.deleted")                                                                       // everything above has now been delivered to bob
+	call(403, "DELETE", "/rooms/"+openID+"/messages/"+str(hist[1].(map[string]any), "id"), "erin", nil)
+	call(204, "DELETE", "/rooms/"+openID+"/messages/"+str(hist[1].(map[string]any), "id"), "alice", nil)
+	bob.next(t, "message.deleted")
 
-	// --- blocks: hide a student's chat from you only, live and in history ---
-	call(404, "PUT", "/blocks/"+ids["carol"], "bob", nil) // you may only block people you share a room with
+	call(404, "PUT", "/blocks/"+ids["carol"], "bob", nil)
 	call(404, "PUT", "/blocks/"+ids["alice"][:35]+"x", "bob", nil)
-	call(422, "PUT", "/blocks/"+ids["bob"], "bob", nil) // not yourself
+	call(422, "PUT", "/blocks/"+ids["bob"], "bob", nil)
 	call(204, "PUT", "/blocks/"+ids["alice"], "bob", nil)
-	call(204, "PUT", "/blocks/"+ids["alice"], "bob", nil) // idempotent
+	call(204, "PUT", "/blocks/"+ids["alice"], "bob", nil)
 	call(201, "POST", "/rooms/"+openID+"/messages", "alice", map[string]any{"content": "blocked chatter"})
 	call(201, "POST", "/rooms/"+openID+"/tasks", "alice", map[string]any{"title": "Sentinel after chatter"})
 	if seen, _ := bob.until(t, "tasks.changed"); contains(seen, "message.created") {
@@ -331,17 +320,16 @@ func TestRoomsEndToEnd(t *testing.T) {
 	}
 	call(204, "DELETE", "/blocks/"+ids["alice"], "bob", nil)
 
-	// --- tasks and permissions ---
 	call(422, "POST", "/rooms/"+openID+"/tasks", "bob", map[string]any{"title": ""})
-	call(422, "POST", "/rooms/"+openID+"/tasks", "bob", map[string]any{"title": "x", "assigned_to": ids["carol"]}) // not a member
+	call(422, "POST", "/rooms/"+openID+"/tasks", "bob", map[string]any{"title": "x", "assigned_to": ids["carol"]})
 	bt := call(201, "POST", "/rooms/"+openID+"/tasks", "bob", map[string]any{"title": "Summarise chapter 4", "assigned_to": ids["alice"]})
 	bobTask := str(bt, "id")
 	if bt["assignee_name"] != "Alice" || bt["status"] != "todo" {
 		t.Fatalf("task: %v", bt)
 	}
-	call(200, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "alice", map[string]any{"status": "done"}) // assignee ticks it off
-	call(200, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "erin", map[string]any{"status": "todo"})  // any member may change status
-	call(403, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "erin", map[string]any{"title": "Hijack"}) // but not rename
+	call(200, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "alice", map[string]any{"status": "done"})
+	call(200, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "erin", map[string]any{"status": "todo"})
+	call(403, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "erin", map[string]any{"title": "Hijack"})
 	call(403, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "erin", map[string]any{"assigned_to": ids["erin"]})
 	call(200, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "bob", map[string]any{"title": "Summarise chapter 5"})
 	call(422, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "bob", map[string]any{"status": "almost"})
@@ -351,14 +339,13 @@ func TestRoomsEndToEnd(t *testing.T) {
 	if un["assigned_to"] != nil {
 		t.Fatalf("unassign: %v", un)
 	}
-	call(200, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "erin", map[string]any{"assigned_to": ids["erin"]}) // claim an unassigned task
-	call(200, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "erin", map[string]any{"assigned_to": nil})         // and drop it again
+	call(200, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "erin", map[string]any{"assigned_to": ids["erin"]})
+	call(200, "PATCH", "/rooms/"+openID+"/tasks/"+bobTask, "erin", map[string]any{"assigned_to": nil})
 	call(403, "DELETE", "/rooms/"+openID+"/tasks/"+bobTask, "erin", nil)
-	call(404, "PATCH", "/rooms/"+privID+"/tasks/"+bobTask, "alice", map[string]any{"status": "done"}) // a task id from another room
+	call(404, "PATCH", "/rooms/"+privID+"/tasks/"+bobTask, "alice", map[string]any{"status": "done"})
 	call(204, "DELETE", "/rooms/"+openID+"/tasks/"+bobTask, "alice", nil)
 	call(404, "DELETE", "/rooms/"+openID+"/tasks/"+bobTask, "alice", nil)
 
-	// --- resources: only http(s) links ---
 	for _, u := range []string{"javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "ftp://x.test/a", ""} {
 		call(422, "POST", "/rooms/"+openID+"/resources", "bob", map[string]any{"title": "Bad", "url": u})
 	}
@@ -371,7 +358,6 @@ func TestRoomsEndToEnd(t *testing.T) {
 	call(403, "DELETE", "/rooms/"+openID+"/resources/"+rid, "erin", nil)
 	call(204, "DELETE", "/rooms/"+openID+"/resources/"+rid, "bob", nil)
 
-	// --- the shared timer: server-authoritative, moderators control it ---
 	call(403, "POST", "/rooms/"+openID+"/timer", "bob", map[string]any{"action": "start", "phase": "focus", "minutes": 25})
 	call(422, "POST", "/rooms/"+openID+"/timer", "alice", map[string]any{"action": "start", "phase": "focus", "minutes": 0})
 	call(422, "POST", "/rooms/"+openID+"/timer", "alice", map[string]any{"action": "start", "phase": "focus", "minutes": 500})
@@ -405,7 +391,6 @@ func TestRoomsEndToEnd(t *testing.T) {
 		t.Fatalf("reset: %v", r)
 	}
 
-	// --- presence ---
 	d := call(200, "GET", "/rooms/"+openID, "alice", nil)
 	online := map[string]bool{}
 	for _, m := range d["members"].([]any) {
@@ -416,34 +401,32 @@ func TestRoomsEndToEnd(t *testing.T) {
 		t.Fatalf("presence: %v", online)
 	}
 
-	// --- roles and moderation ---
-	call(403, "PATCH", "/rooms/"+openID+"/members/"+ids["erin"], "bob", map[string]any{"role": "moderator"}) // only the owner promotes
+	call(403, "PATCH", "/rooms/"+openID+"/members/"+ids["erin"], "bob", map[string]any{"role": "moderator"})
 	call(422, "PATCH", "/rooms/"+openID+"/members/"+ids["erin"], "alice", map[string]any{"role": "owner"})
 	call(204, "PATCH", "/rooms/"+openID+"/members/"+ids["bob"], "alice", map[string]any{"role": "moderator"})
 	call(204, "PATCH", "/rooms/"+openID+"/members/"+ids["dave"], "alice", map[string]any{"role": "moderator"})
-	call(422, "PATCH", "/rooms/"+openID+"/members/"+ids["alice"], "alice", map[string]any{"role": "member"}) // the owner's role is fixed
+	call(422, "PATCH", "/rooms/"+openID+"/members/"+ids["alice"], "alice", map[string]any{"role": "member"})
 	if g := call(200, "GET", "/rooms/"+openID, "bob", nil); g["room"].(map[string]any)["invite_code"] == nil {
 		t.Fatal("moderators see the invite code")
 	}
-	call(200, "POST", "/rooms/"+openID+"/timer", "bob", map[string]any{"action": "start", "phase": "focus", "minutes": 5}) // now allowed
+	call(200, "POST", "/rooms/"+openID+"/timer", "bob", map[string]any{"action": "start", "phase": "focus", "minutes": 5})
 	newCode := str(call(200, "POST", "/rooms/"+openID+"/invite-code", "bob", nil), "invite_code")
 	if len(newCode) != 10 || newCode == str(open, "invite_code") {
 		t.Fatalf("regenerated code: %q", newCode)
 	}
 	call(403, "POST", "/rooms/"+openID+"/invite-code", "erin", nil)
 	call(403, "PUT", "/rooms/"+openID, "erin", map[string]any{"title": "Mine now", "visibility": "discoverable"})
-	call(403, "PUT", "/rooms/"+openID, "bob", map[string]any{"title": "Open study table", "visibility": "private"}) // only the owner changes visibility
+	call(403, "PUT", "/rooms/"+openID, "bob", map[string]any{"title": "Open study table", "visibility": "private"})
 	call(200, "PUT", "/rooms/"+openID, "bob", map[string]any{"title": "Open study table (OS)", "goal": "OS revision", "visibility": "discoverable"})
 
-	call(422, "DELETE", "/rooms/"+openID+"/members/"+ids["alice"], "bob", nil)   // nobody removes the owner
-	call(403, "DELETE", "/rooms/"+openID+"/members/"+ids["bob"], "bob", nil)     // use leave instead
-	call(422, "DELETE", "/rooms/"+openID+"/members/"+ids["dave"], "bob", nil)    // a moderator cannot remove another moderator
-	call(403, "DELETE", "/rooms/"+openID+"/members/"+ids["bob"], "erin", nil)    // members cannot remove anyone
-	call(422, "DELETE", "/rooms/"+openID+"/members/"+ids["carol"], "alice", nil) // not in this room
+	call(422, "DELETE", "/rooms/"+openID+"/members/"+ids["alice"], "bob", nil)
+	call(403, "DELETE", "/rooms/"+openID+"/members/"+ids["bob"], "bob", nil)
+	call(422, "DELETE", "/rooms/"+openID+"/members/"+ids["dave"], "bob", nil)
+	call(403, "DELETE", "/rooms/"+openID+"/members/"+ids["bob"], "erin", nil)
+	call(422, "DELETE", "/rooms/"+openID+"/members/"+ids["carol"], "alice", nil)
 
-	call(403, "POST", "/rooms/"+openID+"/close", "bob", nil) // only the owner closes a room
+	call(403, "POST", "/rooms/"+openID+"/close", "bob", nil)
 
-	// --- reports go to the room's moderators ---
 	hist = list(call(200, "GET", "/rooms/"+openID+"/messages", "erin", nil))
 	msgID := str(hist[0].(map[string]any), "id")
 	call(422, "POST", "/rooms/"+openID+"/reports", "erin", map[string]any{"target_type": "message", "target_id": msgID, "reason": ""})
@@ -459,7 +442,6 @@ func TestRoomsEndToEnd(t *testing.T) {
 	call(404, "GET", "/rooms/"+privID+"/reports", "carol", nil)
 	call(403, "GET", "/rooms/"+privID+"/reports", "bob", nil)
 
-	// --- reconnecting clients replay what they missed, in order ---
 	seqBefore := int64(call(200, "GET", "/rooms/"+openID, "alice", nil)["room"].(map[string]any)["last_seq"].(float64))
 	call(201, "POST", "/rooms/"+openID+"/tasks", "alice", map[string]any{"title": "Replay me"})
 	call(201, "POST", "/rooms/"+openID+"/resources", "alice", map[string]any{"title": "Replay link", "url": "https://example.com/r"})
@@ -473,7 +455,6 @@ func TestRoomsEndToEnd(t *testing.T) {
 		t.Fatalf("replay should be exactly the three missed events in order, got %v", replayed)
 	}
 
-	// --- removing a member ends their access immediately ---
 	erin, err := dialRoom(t, ts, c, toks["erin"], openID, "")
 	if err != nil {
 		t.Fatal(err)
@@ -489,12 +470,11 @@ func TestRoomsEndToEnd(t *testing.T) {
 	if got := found("erin", ""); len(got) != 0 {
 		t.Fatalf("a removed student no longer discovers the room: %v", got)
 	}
-	call(409, "POST", "/rooms/"+openID+"/leave", "alice", nil) // the owner closes instead of leaving
+	call(409, "POST", "/rooms/"+openID+"/leave", "alice", nil)
 	call(204, "POST", "/rooms/"+openID+"/leave", "dave", nil)
 	call(404, "GET", "/rooms/"+openID, "dave", nil)
-	call(200, "POST", "/rooms/"+openID+"/join", "dave", nil) // leaving is not a ban
+	call(200, "POST", "/rooms/"+openID+"/join", "dave", nil)
 
-	// --- tickets are checked against live membership ---
 	_, tkB := c.do("POST", "/rooms/"+openID+"/ticket", toks["bob"], nil)
 	call(204, "POST", "/rooms/"+openID+"/leave", "bob", nil)
 	if _, err := dialWithTicket(t, ts, openID, str(tkB, "ticket"), ""); err == nil {
@@ -502,7 +482,6 @@ func TestRoomsEndToEnd(t *testing.T) {
 	}
 	bob.waitClosed(t)
 
-	// --- limits, owner blocks, rate limits and closing ---
 	room3 := call(201, "POST", "/rooms", "alice", map[string]any{"title": "Third", "visibility": "discoverable"})
 	r3 := str(room3, "id")
 	var last int
@@ -533,7 +512,7 @@ func TestRoomsEndToEnd(t *testing.T) {
 	}
 	call(204, "PUT", "/blocks/"+ids["frank"], "alice", nil)
 	call(204, "POST", "/rooms/"+r3+"/leave", "frank", nil)
-	call(404, "POST", "/rooms/"+r3+"/join", "frank", nil) // the owner blocked him: the room looks like it does not exist
+	call(404, "POST", "/rooms/"+r3+"/join", "frank", nil)
 	if got := found("frank", ""); contains(got, "Third") {
 		t.Fatalf("an owner's block hides their rooms from the blocked student: %v", got)
 	}
@@ -545,12 +524,11 @@ func TestRoomsEndToEnd(t *testing.T) {
 	if d := call(200, "GET", "/rooms/"+r3, "alice", nil); d["room"].(map[string]any)["status"] != "closed" {
 		t.Fatalf("closed: %v", d)
 	}
-	call(200, "GET", "/rooms/"+r3+"/messages", "alice", nil) // history stays readable
+	call(200, "GET", "/rooms/"+r3+"/messages", "alice", nil)
 	if got := found("bob", ""); contains(got, "Third") {
 		t.Fatalf("closed rooms are not discoverable: %v", got)
 	}
 
-	// --- the event log keeps only the most recent events; old clients are told to reload ---
 	room4 := str(call(201, "POST", "/rooms", "carol", map[string]any{"title": "Carol's room"}), "id")
 	for i := 0; i < rooms.EventRetention+10; i++ {
 		code, _ := c.do("POST", "/rooms/"+room4+"/timer", toks["carol"], map[string]any{"action": "reset"})
@@ -566,12 +544,11 @@ func TestRoomsEndToEnd(t *testing.T) {
 		t.Fatalf("a client further behind than the retained log must be told to resync, got %v", before)
 	}
 
-	// --- audit trail for moderation ---
 	var n int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action LIKE 'room.%' AND (action LIKE '%'||$1||'%' OR action LIKE '%'||$2||'%')`, openID, r3).Scan(&n); err != nil || n < 4 {
 		t.Fatalf("expected moderation actions in the audit log, found %d (%v)", n, err)
 	}
-	// deleting a student removes their rooms and memberships
+
 	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE id = $1`, ids["carol"]); err != nil {
 		t.Fatal(err)
 	}

@@ -17,8 +17,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/catalog"
 )
 
-// ShareableMetric is the fixed list of things a student may show a room. Only coarse activity counts for the
-// current week are shareable: topic mastery and mistakes reveal weaknesses and are deliberately not offered.
 type ShareableMetric struct {
 	Key         string `json:"key"`
 	Label       string `json:"label"`
@@ -53,10 +51,9 @@ type Sharer struct {
 
 type SharingStore interface {
 	Mine(ctx context.Context, uid string) ([]RoomShare, error)
-	// Set replaces the metrics shared with one room; false when the user is not a member of it.
+
 	Set(ctx context.Context, uid, roomID string, metrics []string) (bool, error)
-	// Sharers lists the members who share something with the room, excluding anyone blocked in either direction
-	// with the viewer. isMember is false when the viewer is not a member.
+
 	Sharers(ctx context.Context, viewer, roomID string) (isMember bool, out []Sharer, err error)
 }
 
@@ -93,7 +90,7 @@ func (s *PGSharing) Set(ctx context.Context, uid, roomID string, metrics []strin
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var one int
 	err = tx.QueryRow(ctx, `SELECT 1 FROM room_members WHERE room_id = $1::uuid AND user_id = $2::uuid FOR SHARE`, roomID, uid).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -145,8 +142,6 @@ SELECT u.id::text, u.display_name, array_agg(l.metric ORDER BY l.metric)
 	}
 	return true, out, rows.Err()
 }
-
-// ---- handlers ----
 
 func (h *Handler) mountSharing(r chi.Router) {
 	r.Get("/sharing", h.sharingGet)
@@ -228,7 +223,6 @@ type SharedMember struct {
 	Values      map[string]any `json:"values"`
 }
 
-// roomView returns, for each member who opted in, exactly the metrics they enabled for this room.
 func (h *Handler) roomView(w http.ResponseWriter, r *http.Request) {
 	uid, ok := h.uid(w, r)
 	if !ok {
@@ -261,7 +255,6 @@ func (h *Handler) roomView(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"members": out, "week_start": monday(now).Format("2006-01-02"), "as_of": now.UTC().Format(time.RFC3339)})
 }
 
-// sharedValues picks the enabled metrics from the current week of a profile and nothing else.
 func sharedValues(p Profile, enabled []string) map[string]any {
 	v := map[string]any{}
 	cw, ww := p.Consistency.Weeks[len(p.Consistency.Weeks)-1], p.Workload.Weeks[len(p.Workload.Weeks)-1]

@@ -1,6 +1,3 @@
--- Synthetic volume for the load test. Run against a THROW-AWAY database only (scripts/loadtest/run.sh does).
--- Adds background students (never log in) and gives every student the same synthetic study data.
---   psql -v bg_users=300 -v subjects=3 -v topics=30 -v questions=150 -v sessions=4 -f seed.sql
 \set ON_ERROR_STOP on
 BEGIN;
 
@@ -9,7 +6,6 @@ SELECT gen_random_uuid(), 'bg' || g || '@load.test', 'not-a-real-hash', 'Backgro
 FROM generate_series(1, :bg_users) g
 ON CONFLICT (email) DO NOTHING;
 
--- Only students that have no subjects yet, so the script can be re-run after adding load users.
 CREATE TEMP TABLE targets AS
 SELECT u.id FROM users u WHERE NOT EXISTS (SELECT 1 FROM subjects s WHERE s.user_id = u.id);
 

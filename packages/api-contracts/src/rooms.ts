@@ -1,9 +1,5 @@
 import { z } from "zod";
 
-/**
- * Group Study Rooms contracts (Phase 4). Writes go through REST; the WebSocket only pushes
- * events, most of which say "this resource changed, re-fetch it".
- */
 
 export const VISIBILITIES = ["private", "discoverable"] as const;
 export const ROOM_ROLES = ["owner", "moderator", "member"] as const;
@@ -12,7 +8,6 @@ export const REPORT_TARGETS = ["message", "user", "room"] as const;
 const guid = z.guid("Choose an option");
 const clean = (s: string) => s.trim().replace(/\s+/g, " ");
 
-// ---- inputs ----
 
 export const roomInputSchema = z.object({
   title: z.string().transform(clean).pipe(z.string().min(1, "Enter a title").max(100, "Use at most 100 characters")),
@@ -22,7 +17,6 @@ export const roomInputSchema = z.object({
 });
 export type RoomInput = z.infer<typeof roomInputSchema>;
 
-/** Invite codes are 10 characters; pasted codes may have spaces or dashes and any case. */
 export function normaliseInvite(s: string): string {
   return s.toUpperCase().replace(/[\s-]/g, "");
 }
@@ -69,16 +63,10 @@ export const timerActionSchema = z.discriminatedUnion("action", [
 ]);
 export type TimerAction = z.infer<typeof timerActionSchema>;
 
-/**
- * Only absolute http(s) links without credentials. Mirrors the server rule with a pattern
- * (no URL global: this package compiles for web, React Native and Node alike); the server is
- * the authority and re-checks with a real parser.
- */
 export function isSafeHttpUrl(u: string): boolean {
   return /^https?:\/\/[^\s/?#@]*[A-Za-z0-9\]][^\s/?#@]*([/?#]\S*)?$/i.test(u);
 }
 
-// ---- responses ----
 
 export const personSchema = z.object({ id: z.string(), display_name: z.string() });
 export type Person = z.infer<typeof personSchema>;
@@ -93,7 +81,6 @@ export const roomSchema = z.object({
   my_role: z.enum(ROOM_ROLES),
   member_count: z.number(),
   owner: personSchema,
-  /** Only for the owner and moderators. */
   invite_code: z.string().nullable(),
   last_seq: z.number(),
   created_at: z.string(),
@@ -177,24 +164,17 @@ export type RoomReport = z.infer<typeof reportSchema>;
 export const ticketSchema = z.object({ ticket: z.string(), expires_in: z.number() });
 export const inviteCodeSchema = z.object({ invite_code: z.string() });
 
-// ---- timer maths (the server is the only clock) ----
 
-/**
- * Offset between the server's clock and this device's, from a timer's `server_time`.
- * Add it to Date.now() to get server time. Half the request latency is ignored on purpose.
- */
 export function clockOffsetMs(serverTime: string, clientNowMs: number): number {
   return Date.parse(serverTime) - clientNowMs;
 }
 
-/** Seconds left to show right now. Paused and idle timers never move; running ones count to ends_at. */
 export function remainingSeconds(t: Timer, offsetMs: number, clientNowMs: number): number {
   if (t.status === "paused") return t.remaining_seconds;
   if (t.status !== "running" || !t.ends_at) return t.status === "finished" ? 0 : t.remaining_seconds;
   return Math.max(0, Math.ceil((Date.parse(t.ends_at) - (clientNowMs + offsetMs)) / 1000));
 }
 
-/** "25:00", "04:09", "1:05:00". */
 export function clock(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
   const h = Math.floor(s / 3600);
@@ -217,9 +197,7 @@ export function timerLabel(t: Timer, remaining: number): string {
   }
 }
 
-// ---- chat list helpers ----
 
-/** Adds a message once (by id) and keeps the list ordered by seq. */
 export function mergeMessages(current: RoomMessage[], incoming: RoomMessage[]): RoomMessage[] {
   const byId = new Map(current.map((m) => [m.id, m]));
   for (const m of incoming) byId.set(m.id, m);

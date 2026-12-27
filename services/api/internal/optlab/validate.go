@@ -9,13 +9,6 @@ import (
 
 func interval(a, b int) planner.Interval { return planner.Interval{Start: a, End: b} }
 
-// Violations checks the hard constraints independently of how the schedule was produced:
-//  1. every session lies inside the day's availability and outside classes and earlier sessions;
-//  2. no two sessions overlap, and two sessions in the same stretch of free time keep a break between them;
-//  3. a day's minutes (including already completed ones) never exceed the daily limit;
-//  4. no task gets more minutes than it asked for.
-//
-// It returns every violation found, not just the first.
 func (p *Problem) Violations(s Schedule) []string {
 	p.prepare()
 	var v []string
@@ -65,7 +58,6 @@ func (p *Problem) Violations(s Schedule) []string {
 	return v
 }
 
-// Unscheduled counts tasks that did not get all their minutes.
 func (p *Problem) Unscheduled(s Schedule) int {
 	got := make([]int, len(p.Tasks))
 	for _, ss := range s.Sessions {

@@ -1,11 +1,3 @@
-// Package academics is the Academic Command Center: a student's own subjects,
-// timetable, assignments, exams and self-tracked attendance.
-//
-// Everything here is entered by the student. It is a personal tool and is never
-// an official record: attendance percentages are the student's own tally, not the
-// university's. Every query is scoped to the authenticated user_id, and child rows
-// reference subjects through (subject_id, user_id) so the database also refuses
-// cross-user references.
 package academics
 
 import (
@@ -48,8 +40,6 @@ func set(v ...string) map[string]bool {
 	}
 	return m
 }
-
-// ---- types ----
 
 type Subject struct {
 	ID               string   `json:"id"`
@@ -145,13 +135,10 @@ type AttendanceInput struct {
 	Status    string `json:"status"`
 }
 
-// ---- validation (pure, unit-tested) ----
-
 func trimmed(s string) string { return strings.TrimSpace(s) }
 
 func tooLong(s string, n int) bool { return utf8.RuneCountInString(s) > n }
 
-// NormaliseOptional trims an optional string and turns blank into nil.
 func NormaliseOptional(s *string) *string {
 	if s == nil {
 		return nil
@@ -219,7 +206,7 @@ func (in SlotInput) Validate() map[string]string {
 	if !okEnd {
 		f["end_time"] = "use HH:MM, 24-hour"
 	}
-	if okStart && okEnd && in.EndTime <= in.StartTime { // zero-padded HH:MM compares lexically
+	if okStart && okEnd && in.EndTime <= in.StartTime {
 		f["end_time"] = "must be after the start time"
 	}
 	if in.Room != nil && tooLong(*in.Room, 60) {
@@ -307,7 +294,6 @@ func (in ExamInput) Validate() map[string]string {
 	return f
 }
 
-// ParseDate accepts YYYY-MM-DD only.
 func ParseDate(s string) (time.Time, bool) {
 	t, err := time.Parse("2006-01-02", s)
 	return t, err == nil
@@ -322,7 +308,7 @@ func (in AttendanceInput) Validate(now time.Time) map[string]string {
 	switch {
 	case !ok:
 		f["on_date"] = "use the format YYYY-MM-DD"
-	case d.After(now.AddDate(0, 0, 2)): // 2 days of slack for time zones ahead of UTC
+	case d.After(now.AddDate(0, 0, 2)):
 		f["on_date"] = "cannot be in the future"
 	case d.Before(now.AddDate(-2, 0, 0)):
 		f["on_date"] = "is too far in the past"
@@ -333,8 +319,6 @@ func (in AttendanceInput) Validate(now time.Time) map[string]string {
 	return f
 }
 
-// ---- attendance maths ----
-
 type AttendanceSummary struct {
 	SubjectID  string   `json:"subject_id"`
 	Name       string   `json:"name"`
@@ -343,14 +327,12 @@ type AttendanceSummary struct {
 	Present    int      `json:"present"`
 	Absent     int      `json:"absent"`
 	Cancelled  int      `json:"cancelled"`
-	Percent    *float64 `json:"percent"`     // null until a class has been held
-	Status     string   `json:"status"`      // no_data | safe | at_edge | below
-	CanMiss    int      `json:"can_miss"`    // further absences that keep the target
-	MustAttend *int     `json:"must_attend"` // consecutive classes needed to reach the target; null if unreachable or not needed
+	Percent    *float64 `json:"percent"`
+	Status     string   `json:"status"`
+	CanMiss    int      `json:"can_miss"`
+	MustAttend *int     `json:"must_attend"`
 }
 
-// Summarise computes a student's self-tracked standing. Cancelled classes do not count.
-// target is a whole percentage (1-100). All arithmetic is integer to avoid rounding errors.
 func Summarise(present, absent, cancelled, target int) AttendanceSummary {
 	s := AttendanceSummary{Target: target, Present: present, Absent: absent, Cancelled: cancelled, Status: "no_data"}
 	held := present + absent
@@ -371,13 +353,11 @@ func Summarise(present, absent, cancelled, target int) AttendanceSummary {
 	s.Status = "below"
 	if target < 100 {
 		deficit := target*held - 100*present
-		n := (deficit + (100 - target) - 1) / (100 - target) // ceil
+		n := (deficit + (100 - target) - 1) / (100 - target)
 		s.MustAttend = &n
 	}
 	return s
 }
-
-// ---- store contract ----
 
 type Store interface {
 	ListSubjects(ctx Ctx, userID string, semester int) ([]Subject, error)
@@ -404,7 +384,7 @@ type Store interface {
 	ListAttendance(ctx Ctx, userID, subjectID, from, to string) ([]AttendanceRecord, error)
 	UpsertAttendance(ctx Ctx, userID string, in AttendanceInput) (AttendanceRecord, error)
 	DeleteAttendance(ctx Ctx, userID, id string) error
-	AttendanceCounts(ctx Ctx, userID string) ([]AttendanceSummary, error) // per subject, counts and names only
+	AttendanceCounts(ctx Ctx, userID string) ([]AttendanceSummary, error)
 
 	Overview(ctx Ctx, userID string, day time.Time, now time.Time) (Overview, error)
 }
@@ -412,8 +392,8 @@ type Store interface {
 type Overview struct {
 	Date         string              `json:"date"`
 	TodayClasses []TodayClass        `json:"today_classes"`
-	Assignments  []Assignment        `json:"assignments"` // overdue and due within 14 days, not done
-	Exams        []Exam              `json:"exams"`       // starting within 30 days
+	Assignments  []Assignment        `json:"assignments"`
+	Exams        []Exam              `json:"exams"`
 	Attendance   []AttendanceSummary `json:"attendance"`
 	Subjects     int                 `json:"subject_count"`
 }
@@ -422,10 +402,8 @@ type TodayClass struct {
 	Slot
 	SubjectName   string  `json:"subject_name"`
 	SubjectColour string  `json:"subject_colour"`
-	Marked        *string `json:"marked"` // today's attendance status if already recorded
+	Marked        *string `json:"marked"`
 }
-
-// ---- HTTP ----
 
 type Handler struct {
 	store Store
@@ -468,7 +446,6 @@ func (h *Handler) Routes() http.Handler {
 
 type userFunc func(w http.ResponseWriter, r *http.Request, uid string)
 
-// user resolves the authenticated student; handlers never accept a user id from the client.
 func (h *Handler) user(fn userFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		uid, ok := auth.UserID(r.Context())
@@ -480,7 +457,6 @@ func (h *Handler) user(fn userFunc) http.HandlerFunc {
 	}
 }
 
-// fail maps store errors to API errors; anything unexpected becomes a generic 500.
 func fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -503,7 +479,6 @@ func pathID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return id, true
 }
 
-// decode reads and normalises a body, and writes the error response when invalid.
 func decode[T any](w http.ResponseWriter, r *http.Request, dst *T, norm func(*T), validate func(T) map[string]string) bool {
 	if err := httpx.DecodeJSON(w, r, dst); err != nil {
 		httpx.WriteError(w, err)

@@ -1,4 +1,3 @@
-// Package auth implements registration, login and the token lifecycle.
 package auth
 
 import (
@@ -13,28 +12,24 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/httpx"
 )
 
-// User is the public identity of a student.
 type User struct {
 	ID          string
 	Email       string
 	DisplayName string
 }
 
-// UserWithHash is the internal record used for login.
 type UserWithHash struct {
 	User
 	PasswordHash string
 }
 
-// RefreshToken is the stored (hashed) form of a refresh token.
 type RefreshToken struct {
 	UserID    string
-	FamilyID  string // empty on first issue; the store assigns one
+	FamilyID  string
 	Hash      []byte
 	ExpiresAt time.Time
 }
 
-// Store errors.
 var (
 	ErrEmailTaken   = errors.New("email already registered")
 	ErrNotFound     = errors.New("not found")
@@ -42,49 +37,42 @@ var (
 	ErrTokenReused  = errors.New("refresh token reuse detected")
 )
 
-// Store is the persistence port for the auth module.
 type Store interface {
 	CreateUser(ctx context.Context, email, passwordHash, displayName string) (User, error)
 	UserByEmail(ctx context.Context, email string) (UserWithHash, error)
 	UserByID(ctx context.Context, id string) (User, error)
 	CreateRefreshToken(ctx context.Context, t RefreshToken) error
-	// RotateRefreshToken atomically revokes old and stores next in the same
-	// family. Presenting an already-revoked token revokes the whole family and
-	// returns ErrTokenReused.
+
 	RotateRefreshToken(ctx context.Context, oldHash []byte, next RefreshToken) (userID string, err error)
 	RevokeRefreshToken(ctx context.Context, hash []byte) error
 	Audit(ctx context.Context, userID, action string)
-	// RecentLoginFailures counts audit entries "login_failed" for the user since the given time.
+
 	RecentLoginFailures(ctx context.Context, userID string, since time.Time) (int, error)
 }
 
-// Session is the result of a successful authentication.
 type Session struct {
 	User         User
 	AccessToken  string
-	ExpiresIn    int // seconds
+	ExpiresIn    int
 	RefreshToken string
 	RefreshTTL   time.Duration
 }
 
-// Service holds auth business logic.
 type Service struct {
 	store      Store
 	tokens     *TokenIssuer
 	accessTTL  time.Duration
 	refreshTTL time.Duration
 	now        func() time.Time
-	dummyHash  string // verified against when the email is unknown, to equalise timing
+	dummyHash  string
 	pwned      BreachChecker
 	log        *slog.Logger
 }
 
-// BreachChecker reports how often a password appears in known breaches.
 type BreachChecker interface {
 	Count(ctx context.Context, password string) (int, error)
 }
 
-// WithBreachCheck turns on refusing breached passwords at registration. Lookup failures never block registration.
 func (s *Service) WithBreachCheck(c BreachChecker, log *slog.Logger) *Service {
 	s.pwned, s.log = c, log
 	return s
@@ -98,9 +86,6 @@ func NewService(store Store, tokens *TokenIssuer, accessTTL, refreshTTL time.Dur
 	return &Service{store: store, tokens: tokens, accessTTL: accessTTL, refreshTTL: refreshTTL, now: time.Now, dummyHash: dummy}, nil
 }
 
-// Per-account throttle: after maxLoginFailures failed sign-ins inside loginFailureWindow the account refuses all
-// sign-ins (even with the right password) until old failures age out. It is temporary on purpose: a permanent
-// lockout would let anyone lock a victim out. The per-IP rate limit still applies on top.
 const (
 	maxLoginFailures   = 10
 	loginFailureWindow = 15 * time.Minute
@@ -110,7 +95,6 @@ var errTooManyAttempts = &httpx.Error{Status: 429, Code: "too_many_attempts", Me
 
 var errInvalidCredentials = httpx.Unauthorized("invalid email or password")
 
-// NormalizeEmail trims, lowercases and validates an email address.
 func NormalizeEmail(s string) (string, bool) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if len(s) > 254 {
@@ -123,8 +107,6 @@ func NormalizeEmail(s string) (string, bool) {
 	return s, true
 }
 
-// ValidatePassword enforces length only (NIST 800-63B): at least 8 characters (NIST 800-63B's minimum),
-// at most 128 (bounds hashing cost). No composition rules.
 func ValidatePassword(p string) string {
 	n := utf8.RuneCountInString(p)
 	switch {
@@ -146,7 +128,7 @@ func (s *Service) Register(ctx context.Context, email, password, displayName str
 	}
 	if m := ValidatePassword(password); m != "" {
 		fields["password"] = m
-	} else if s.pwned != nil && ok { // only for a plausible request, so junk cannot be used to make outbound calls
+	} else if s.pwned != nil && ok {
 		if n, err := s.pwned.Count(ctx, password); err != nil {
 			if s.log != nil {
 				s.log.Warn("breached-password check skipped", "err", err.Error())
@@ -185,7 +167,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (Session, e
 	}
 	u, err := s.store.UserByEmail(ctx, e)
 	if errors.Is(err, ErrNotFound) {
-		_, _ = VerifyPassword(password, s.dummyHash) // same work as a real check
+		_, _ = VerifyPassword(password, s.dummyHash)
 		return Session{}, errInvalidCredentials
 	}
 	if err != nil {
@@ -208,7 +190,6 @@ func (s *Service) Login(ctx context.Context, email, password string) (Session, e
 	return s.newSession(ctx, u.User)
 }
 
-// Refresh exchanges a refresh token for a new access + refresh token pair.
 func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
 	if raw == "" || len(raw) > 128 {
 		return Session{}, httpx.Unauthorized("invalid session")
@@ -241,7 +222,6 @@ func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {
 	return Session{User: u, AccessToken: access, ExpiresIn: int(s.accessTTL.Seconds()), RefreshToken: next, RefreshTTL: s.refreshTTL}, nil
 }
 
-// Logout revokes the presented refresh token (idempotent).
 func (s *Service) Logout(ctx context.Context, raw string) error {
 	if raw == "" {
 		return nil
@@ -249,7 +229,6 @@ func (s *Service) Logout(ctx context.Context, raw string) error {
 	return s.store.RevokeRefreshToken(ctx, hashToken(raw))
 }
 
-// Authenticate validates an access token and returns the user ID.
 func (s *Service) Authenticate(token string) (string, error) { return s.tokens.Verify(token) }
 
 func (s *Service) newSession(ctx context.Context, u User) (Session, error) {

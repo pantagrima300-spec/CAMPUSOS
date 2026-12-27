@@ -1,7 +1,3 @@
-// Package diagnosis suggests possible causes of a student's wrong practice answers using simple, visible
-// rules over the student's own history. It is a baseline: every output is a hypothesis with its evidence and
-// a "likely"/"possible" label, never a verdict, and the data cannot separate several causes (for example an
-// incorrect formula from a reasoning error), which are then reported as unclear. No language model is used.
 package diagnosis
 
 import (
@@ -23,7 +19,6 @@ const (
 
 var Categories = []string{CatCalculation, CatPrereq, CatConceptual, CatSlip, CatUnclear}
 
-// Strength orders evidence; it is not a probability.
 type Strength int
 
 const (
@@ -45,35 +40,34 @@ type Prereq struct {
 	Correct  int
 }
 
-// Facts is everything the rules may look at for one wrong attempt.
 type Facts struct {
-	Kind            string // mcq, numerical, short
+	Kind            string
 	Correct         bool
-	Confidence      *int // 1..3, self-reported
-	Seconds         *int // client-reported, unverified
-	MedianSeconds   *int // the student's own median over timed attempts, nil when fewer than 10
+	Confidence      *int
+	Seconds         *int
+	MedianSeconds   *int
 	NumericResponse *float64
 	NumericAnswer   *float64
 	Tolerance       *float64
-	PriorWrong      int        // earlier wrong attempts at this question
-	PriorRight      int        // earlier right attempts
-	LastPriorRight  *time.Time // when the most recent earlier right attempt happened
-	LastPriorWrong  bool       // the most recent earlier attempt was wrong
-	TopicAttempts   int        // recent attempts across the question's linked topics (90 days), including this one
+	PriorWrong      int
+	PriorRight      int
+	LastPriorRight  *time.Time
+	LastPriorWrong  bool
+	TopicAttempts   int
 	TopicCorrect    int
-	WeakPrereqs     []Prereq // confirmed prerequisites with enough attempts and low accuracy
+	WeakPrereqs     []Prereq
 }
 
 type Hypothesis struct {
 	Category string   `json:"category"`
 	Strength Strength `json:"-"`
-	Label    string   `json:"label"` // likely | possible
+	Label    string   `json:"label"`
 	Evidence []string `json:"evidence"`
 }
 
 type Diagnosis struct {
 	Primary       string       `json:"primary"`
-	Label         string       `json:"label"` // likely | possible | unclear
+	Label         string       `json:"label"`
 	Hypotheses    []Hypothesis `json:"hypotheses"`
 	Explanation   string       `json:"explanation"`
 	Limits        string       `json:"limits"`
@@ -89,7 +83,6 @@ const (
 	rushedFraction    = 0.25
 )
 
-// Diagnose returns the ranked hypotheses for one attempt. A correct attempt yields nil.
 func Diagnose(f Facts) *Diagnosis {
 	if f.Correct {
 		return nil
@@ -105,7 +98,7 @@ func Diagnose(f Facts) *Diagnosis {
 	add(prerequisite(f))
 	add(conceptual(f))
 	add(slip(f))
-	// Ranked: strength first, then a fixed order so equal strengths are deterministic.
+
 	order := map[string]int{CatCalculation: 0, CatPrereq: 1, CatConceptual: 2, CatSlip: 3}
 	sort.SliceStable(hs, func(i, j int) bool {
 		if hs[i].Strength != hs[j].Strength {
@@ -237,5 +230,4 @@ var explanations = map[string]string{
 	CatUnclear:     "Nothing in your history points to a specific cause. That is a real result, not a failure to look: check the model answer or explanation and note what differed.",
 }
 
-// Explain is fixed guidance for a category, not an explanation of the underlying subject matter.
 func Explain(cat string) string { return explanations[cat] }

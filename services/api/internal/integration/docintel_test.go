@@ -88,7 +88,6 @@ func TestDocumentIntelligence(t *testing.T) {
 		t.Fatalf("detail before analysis: %v", d)
 	}
 
-	// Another student sees nothing and can do nothing.
 	if l := objs(call(200, "GET", "/docintel/documents", tokB, nil), "items"); len(l) != 0 {
 		t.Fatalf("B list: %v", l)
 	}
@@ -130,7 +129,6 @@ func TestDocumentIntelligence(t *testing.T) {
 		t.Fatalf("items: topics=%d meta=%v", nTopics, meta)
 	}
 
-	// Review: confirm, correct, reject, and a foreign student cannot touch an item.
 	topicID := str(topic, "id")
 	call(404, "PATCH", "/docintel/items/"+topicID, tokB, map[string]any{"status": "confirmed"})
 	call(422, "PATCH", "/docintel/items/"+topicID, tokA, map[string]any{"status": "authoritative"})
@@ -153,7 +151,6 @@ func TestDocumentIntelligence(t *testing.T) {
 	}
 	call(200, "PATCH", "/docintel/items/"+str(other, "id"), tokA, map[string]any{"status": "rejected"})
 
-	// Re-analysis keeps reviewed items and does not duplicate them.
 	d = call(200, "POST", "/docintel/documents/"+docID+"/analyse", tokA, nil)
 	statusOf := map[string]int{}
 	for _, it := range objs(d, "items") {
@@ -166,7 +163,6 @@ func TestDocumentIntelligence(t *testing.T) {
 		t.Fatalf("reviewed items lost or duplicated: %v", statusOf)
 	}
 
-	// Student type override sticks across re-analysis and suppresses the outline.
 	call(422, "PUT", "/docintel/documents/"+docID+"/type", tokA, map[string]any{"doc_type": "poem"})
 	d = call(200, "PUT", "/docintel/documents/"+docID+"/type", tokA, map[string]any{"doc_type": "lecture_notes"})
 	if str(d, "doc_type") != "lecture_notes" || str(d, "doc_type_method") != "student" {
@@ -190,7 +186,6 @@ func TestDocumentIntelligence(t *testing.T) {
 		t.Fatalf("list after review: %v", l)
 	}
 
-	// Plain text: a single page, and an empty-ish document is flagged rather than rejected.
 	var tiny string
 	if err := pool.QueryRow(ctx, `INSERT INTO documents (user_id, title, filename, mime_type, size_bytes, page_count, extracted_text) VALUES ($1::uuid, 'tiny', 't.txt', 'text/plain', 10, 0, 'hello') RETURNING id::text`, uidA).Scan(&tiny); err != nil {
 		t.Fatal(err)
@@ -203,7 +198,6 @@ func TestDocumentIntelligence(t *testing.T) {
 		t.Fatalf("tiny pages: %v", p)
 	}
 
-	// Deleting a document removes everything derived from it.
 	if _, err := pool.Exec(ctx, `DELETE FROM documents WHERE id = $1::uuid`, docID); err != nil {
 		t.Fatal(err)
 	}

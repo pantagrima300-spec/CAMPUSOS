@@ -79,7 +79,6 @@ func TestCodeValidation(t *testing.T) {
 	}
 }
 
-// scripted is a fake runner: the source says what happens, the stdin is echoed upper-cased.
 type scripted struct{ calls int }
 
 func (s *scripted) Languages(context.Context) ([]Language, error) { return nil, nil }
@@ -127,7 +126,7 @@ func TestJudge(t *testing.T) {
 			t.Errorf("%s should be an infrastructure error, got %v", src, err)
 		}
 	}
-	// a free run grades nothing
+
 	f, _ = Judge(context.Background(), &scripted{}, &Job{Kind: "run", Source: "ok", Stdin: "hi", TimeLimitMS: 5000, MemoryMB: 128}, func() {})
 	if f.Verdict != VRan || f.Results[0].Stdout != "HI\n" {
 		t.Fatalf("run: %+v", f)

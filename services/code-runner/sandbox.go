@@ -15,17 +15,15 @@ import (
 	"time"
 )
 
-// Language describes how to run one language inside a throwaway container.
 type Language struct {
 	ID       string `json:"id"`
 	Label    string `json:"label"`
 	Image    string `json:"-"`
-	File     string `json:"-"` // file name written under /tmp
-	Command  string `json:"-"` // run command; {file} is replaced, {mem} is the memory limit in MB
+	File     string `json:"-"`
+	Command  string `json:"-"`
 	MemExtra string `json:"-"`
 }
 
-// Languages is the fixed allow-list. Anything else is rejected before docker is involved.
 func Languages(images map[string]string) map[string]Language {
 	img := func(id, def string) string {
 		if v := images[id]; v != "" {
@@ -39,7 +37,6 @@ func Languages(images map[string]string) map[string]Language {
 	}
 }
 
-// Limits are the per-job caps. The server clamps requests into these bounds.
 const (
 	MaxSourceBytes = 16 * 1024
 	MaxStdinBytes  = 64 * 1024
@@ -49,7 +46,7 @@ const (
 	MaxTimeMS      = 10000
 	MinMemMB       = 32
 	MaxMemMB       = 256
-	startupGrace   = 4 * time.Second // container create + start on a cold machine
+	startupGrace   = 4 * time.Second
 )
 
 type Job struct {
@@ -60,7 +57,6 @@ type Job struct {
 	MemoryMB  int    `json:"memory_mb"`
 }
 
-// Result statuses. "ok" means the program exited 0 within its limits; grading is the caller's job.
 const (
 	StatusOK            = "ok"
 	StatusRuntimeError  = "runtime_error"
@@ -78,7 +74,6 @@ type Result struct {
 	TimeMS   int    `json:"time_ms"`
 }
 
-// Validate rejects a job before any process is started.
 func (j Job) Validate(langs map[string]Language) error {
 	if _, ok := langs[j.Language]; !ok {
 		return errors.New("unsupported language")
@@ -102,9 +97,6 @@ func (j Job) Validate(langs map[string]Language) error {
 
 const marker = "@@CAMPUSOS_MS@@="
 
-// script is what runs inside the container. It writes the source to a scratch file, runs it under a hard
-// timeout and appends the measured run time as the last line of stderr. The program cannot forge it: the
-// last occurrence wins and the program has exited before the wrapper prints its own.
 func script(l Language, j Job) string {
 	secs := (j.TimeoutMS + 999) / 1000
 	cmd := strings.NewReplacer("{file}", l.File, "{heap}", strconv.Itoa(j.MemoryMB*3/4)).Replace(l.Command)
@@ -118,7 +110,6 @@ echo "{marker}$(awk -v a=$e -v b=$s 'BEGIN{printf "%d", (a-b)*1000}')" >&2
 exit $rc`)
 }
 
-// dockerArgs builds the isolation flags. They are the security boundary, so they are tested directly.
 func dockerArgs(name string, l Language, j Job) []string {
 	mem := strconv.Itoa(j.MemoryMB) + "m"
 	return []string{
@@ -136,7 +127,6 @@ func dockerArgs(name string, l Language, j Job) []string {
 	}
 }
 
-// capWriter keeps at most max bytes and calls over() once when more arrives.
 type capWriter struct {
 	mu   sync.Mutex
 	buf  bytes.Buffer
@@ -164,7 +154,6 @@ func (w *capWriter) Write(p []byte) (int, error) {
 
 func (w *capWriter) String() string { w.mu.Lock(); defer w.mu.Unlock(); return w.buf.String() }
 
-// Sandbox runs jobs through the docker CLI.
 type Sandbox struct {
 	Docker string
 	Langs  map[string]Language
@@ -180,7 +169,6 @@ func (s *Sandbox) docker(ctx context.Context, args ...string) ([]byte, error) {
 	return exec.CommandContext(ctx, s.Docker, args...).Output()
 }
 
-// Run executes one job and always removes its container.
 func (s *Sandbox) Run(ctx context.Context, j Job) Result {
 	l := s.Langs[j.Language]
 	name := randName()
@@ -252,7 +240,7 @@ func (s *Sandbox) Run(ctx context.Context, j Job) Result {
 	case exit == 0:
 		res.Status = StatusOK
 	case exit == 125 || exit == 126 || exit == 127 && !haveMS:
-		// docker itself failed (e.g. the image is missing); this is our problem, not the student's.
+
 		res.Status = StatusInternalError
 		if res.Stderr == "" {
 			res.Stderr = "the sandbox could not run this language (is its image installed?)"
@@ -282,7 +270,6 @@ func firstLine(s string) string {
 	return s
 }
 
-// Cleanup removes containers left behind by a crashed runner.
 func (s *Sandbox) Cleanup(ctx context.Context) error {
 	out, err := s.docker(ctx, "ps", "-aq", "--filter", "label=campusos-runner=1")
 	if err != nil {

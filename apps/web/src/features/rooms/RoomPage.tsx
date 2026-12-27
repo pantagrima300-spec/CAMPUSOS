@@ -30,13 +30,11 @@ import { useRoomLive } from "./useRoomLive";
 type Role = "owner" | "moderator" | "member";
 const isMod = (r: Role) => r === "owner" || r === "moderator";
 
-// ---------------------------------------------------------------- timer
 
 function TimerPanel({ id, timer, role, closed }: { id: string; timer: Timer; role: Role; closed: boolean }) {
-  const [, setTick] = useState(0); // re-render trigger only: the clock is read fresh below
+  const [, setTick] = useState(0);
   const [minutes, setMinutes] = useState("25");
   const [banner, setBanner] = useState<string | null>(null);
-  // The offset is taken when this timer value arrived, so a wrong device clock cannot skew the countdown.
   const offset = useMemo(() => clockOffsetMs(timer.server_time, Date.now()), [timer.server_time]);
   useEffect(() => {
     if (timer.status !== "running") return;
@@ -80,7 +78,6 @@ function TimerPanel({ id, timer, role, closed }: { id: string; timer: Timer; rol
   );
 }
 
-// ---------------------------------------------------------------- chat
 
 function ChatPanel({ id, me, role, members, closed }: { id: string; me: string; role: Role; members: Member[]; closed: boolean }) {
   const qc = useQueryClient();
@@ -157,7 +154,6 @@ function ChatPanel({ id, me, role, members, closed }: { id: string; me: string; 
   );
 }
 
-// ---------------------------------------------------------------- tasks
 
 function TasksPanel({ id, me, role, members, closed }: { id: string; me: string; role: Role; members: Member[]; closed: boolean }) {
   const qc = useQueryClient();
@@ -211,7 +207,6 @@ function TasksPanel({ id, me, role, members, closed }: { id: string; me: string;
   );
 }
 
-// ---------------------------------------------------------------- members
 
 function MembersPanel({ id, me, role, members, closed }: { id: string; me: string; role: Role; members: Member[]; closed: boolean }) {
   const qc = useQueryClient();
@@ -249,7 +244,6 @@ function MembersPanel({ id, me, role, members, closed }: { id: string; me: strin
   );
 }
 
-// ---------------------------------------------------------------- resources
 
 function ResourcesPanel({ id, me, role, closed }: { id: string; me: string; role: Role; closed: boolean }) {
   const qc = useQueryClient();
@@ -292,7 +286,6 @@ function ResourcesPanel({ id, me, role, closed }: { id: string; me: string; role
   );
 }
 
-// ---------------------------------------------------------------- manage
 
 function ManagePanel({ detail }: { detail: RoomDetail }) {
   const { room } = detail;
@@ -358,7 +351,6 @@ function ManagePanel({ detail }: { detail: RoomDetail }) {
   );
 }
 
-// ---------------------------------------------------------------- page
 
 const STATUS_TEXT = { connecting: "Connecting…", live: "Live", reconnecting: "Reconnecting…", closed: "Disconnected" } as const;
 

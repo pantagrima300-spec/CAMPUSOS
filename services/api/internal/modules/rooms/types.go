@@ -30,14 +30,12 @@ const (
 	MaxMessageRunes   = 2000
 	MaxHistoryPage    = 100
 	DefaultHistory    = 50
-	EventRetention    = 500                                // events kept per room for reconnect catch-up
-	inviteAlphabet    = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // no 0/O/1/I
+	EventRetention    = 500
+	inviteAlphabet    = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	InviteCodeLength  = 10
 	maxReportReason   = 500
 	maxTaskTitleRunes = 200
 )
-
-// ---- DTOs ----
 
 type Person struct {
 	ID          string `json:"id"`
@@ -54,7 +52,7 @@ type Room struct {
 	MyRole       string    `json:"my_role"`
 	MemberCount  int       `json:"member_count"`
 	Owner        Person    `json:"owner"`
-	InviteCode   *string   `json:"invite_code"` // only for the owner and moderators
+	InviteCode   *string   `json:"invite_code"`
 	LastSeq      int64     `json:"last_seq"`
 	CreatedAt    time.Time `json:"created_at"`
 }
@@ -113,8 +111,6 @@ type Report struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
-// ---- inputs ----
-
 type RoomInput struct {
 	Title        string `json:"title"`
 	Goal         string `json:"goal"`
@@ -169,8 +165,6 @@ type ResourceInput struct {
 
 func (in *ResourceInput) Normalise() { in.Title, in.URL = clean(in.Title), strings.TrimSpace(in.URL) }
 
-// Validate accepts only absolute http(s) links. Links are rendered as plain text or
-// rel="noopener noreferrer" anchors by clients; javascript:, data: and file: are refused here.
 func (in ResourceInput) Validate() map[string]string {
 	f := map[string]string{}
 	if in.Title == "" || utf8.RuneCountInString(in.Title) > 200 {
@@ -211,7 +205,6 @@ func (in ReportInput) Validate(isUUID func(string) bool) map[string]string {
 	return f
 }
 
-// NormaliseInvite upper-cases a pasted code and strips spaces and dashes.
 func NormaliseInvite(s string) string {
 	s = strings.ToUpper(s)
 	return strings.Map(func(r rune) rune {
@@ -234,7 +227,6 @@ func ValidInvite(s string) bool {
 	return true
 }
 
-// NewInviteCode returns 10 random characters (about 50 bits) from an unambiguous alphabet.
 func NewInviteCode() string {
 	b := make([]byte, InviteCodeLength)
 	_, _ = rand.Read(b)

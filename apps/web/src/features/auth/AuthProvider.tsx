@@ -19,7 +19,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: "loading" });
   const queryClient = useQueryClient();
 
-  // Restore the session after a page load using the HttpOnly refresh cookie.
   useEffect(() => {
     let cancelled = false;
     refreshSession()
@@ -44,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authApi.logout();
     } finally {
-      queryClient.clear(); // drop every cached private response
+      queryClient.clear();
       setState({ status: "anonymous" });
     }
   }, [queryClient]);

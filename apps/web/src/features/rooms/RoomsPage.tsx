@@ -65,7 +65,6 @@ function JoinForm() {
     onError: (e) => {
       const d = describeError(e);
       setErrors(d.fields);
-      // 404 for a wrong code: say so plainly without revealing whether any room exists
       setBanner(d.banner === "not found" ? "That code did not match an open room. Check it and try again." : d.banner);
     },
   });

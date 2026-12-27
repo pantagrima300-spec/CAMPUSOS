@@ -15,7 +15,7 @@ func TestScheduleIntervalsGrowAndReset(t *testing.T) {
 	if _, ok := Schedule(nil); ok {
 		t.Fatal("no history, no schedule")
 	}
-	// first correct answers: 1, 2 or 4 days by confidence
+
 	for conf, want := range map[int]int{1: 1, 2: 2, 3: 4} {
 		c := conf
 		r, _ := Schedule([]Answer{ans(true, &c, 0)})
@@ -23,7 +23,7 @@ func TestScheduleIntervalsGrowAndReset(t *testing.T) {
 			t.Fatalf("conf %d: %+v", conf, r)
 		}
 	}
-	// a run of right answers: second is 6 days, later ones scale by the ease factor
+
 	h := []Answer{ans(true, nil, 20), ans(true, nil, 18), ans(true, nil, 12)}
 	r, _ := Schedule(h)
 	if r.Reps != 3 || r.IntervalDays <= 6 || r.Ease < startEase {
@@ -32,7 +32,7 @@ func TestScheduleIntervalsGrowAndReset(t *testing.T) {
 	if !r.Due.Equal(h[2].At.AddDate(0, 0, r.IntervalDays)) {
 		t.Fatalf("due = last answer + interval: %v", r.Due)
 	}
-	// a miss resets the run and lowers the ease, never below the floor
+
 	m, _ := Schedule(append(h, ans(false, nil, 1)))
 	if m.Reps != 0 || m.IntervalDays != 1 || m.Ease >= r.Ease {
 		t.Fatalf("miss: %+v vs %+v", m, r)
@@ -67,7 +67,7 @@ func TestRankUsesTheWholeHistory(t *testing.T) {
 	if len(r.Items) != 0 || r.DueForReview != 0 {
 		t.Fatalf("a question on a long interval is not due: %+v", r)
 	}
-	// the same last answer with a single, early history is due
+
 	q.History = []Answer{ans(true, nil, 4)}
 	r = Rank(Snapshot{Questions: []Question{q}}, now, 5)
 	if len(r.Items) != 1 || r.DueForReview != 1 || !strings.Contains(codes(&r.Items[0]), "due") {
@@ -98,7 +98,7 @@ func TestEstimatesAreCautious(t *testing.T) {
 	if *e[0].Low > *e[0].Estimate || *e[0].Estimate > *e[0].High || *e[0].High-*e[0].Low < 20 {
 		t.Fatalf("5 answers leave a wide interval: %d-%d-%d", *e[0].Low, *e[0].Estimate, *e[0].High)
 	}
-	// more of the same evidence narrows the interval
+
 	big := Snapshot{Nodes: nodes, Questions: []Question{{ID: "1", Nodes: []string{"n"}, History: hist(60, false, nil)}}}
 	w := Estimates(big, now)[0]
 	if *w.High-*w.Low >= *e[0].High-*e[0].Low {

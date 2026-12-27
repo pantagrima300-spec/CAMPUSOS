@@ -13,21 +13,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// migrationLockID is a fixed key for pg_advisory_lock so that concurrent API
-// instances never run migrations at the same time.
 const migrationLockID int64 = 727_001_001
 
 var migrationName = regexp.MustCompile(`^(\d{4})_([a-z0-9_]+)\.up\.sql$`)
 
-// Migration is a single forward-only SQL migration.
 type Migration struct {
-	Version string // e.g. "0001"
+	Version string
 	Name    string
 	SQL     string
 }
 
-// LoadMigrations reads and orders *.up.sql files from fsys. It rejects
-// malformed names, duplicate versions and empty files.
 func LoadMigrations(fsys fs.FS) ([]Migration, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
@@ -60,16 +55,12 @@ func LoadMigrations(fsys fs.FS) ([]Migration, error) {
 	return out, nil
 }
 
-// Migrate applies all pending migrations. Each migration runs in its own
-// transaction together with its bookkeeping row, so a failure leaves the
-// database at the last fully applied version. It returns the versions applied.
 func Migrate(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) ([]string, error) {
 	migs, err := LoadMigrations(fsys)
 	if err != nil {
 		return nil, err
 	}
 
-	// Session-level advisory lock needs a dedicated connection.
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("acquire connection: %w", err)
@@ -80,7 +71,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) ([]string, err
 		return nil, fmt.Errorf("take migration lock: %w", err)
 	}
 	defer func() {
-		// Best effort: the lock is also released when the connection closes.
+
 		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, migrationLockID)
 	}()
 

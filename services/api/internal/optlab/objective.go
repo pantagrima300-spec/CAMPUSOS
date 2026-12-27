@@ -5,18 +5,16 @@ import (
 	"sort"
 )
 
-// Breakdown reports each soft objective on a 0-1 scale (1 is best) and the weighted Score.
 type Breakdown struct {
-	Coverage   float64 `json:"coverage"`   // priority-weighted share of the work that was placed
-	Deadline   float64 `json:"deadline"`   // priority-weighted share of deadline work placed on or before its due day
-	Balance    float64 `json:"balance"`    // 1/(1+CV) of daily minutes over the days with free time
-	Switching  float64 `json:"switching"`  // 1 - share of consecutive same-day sessions that change subject
-	Preference float64 `json:"preference"` // share of placed minutes inside the preferred periods
-	Revision   float64 `json:"revision"`   // share of revision minutes placed after the last session of the task they revise
+	Coverage   float64 `json:"coverage"`
+	Deadline   float64 `json:"deadline"`
+	Balance    float64 `json:"balance"`
+	Switching  float64 `json:"switching"`
+	Preference float64 `json:"preference"`
+	Revision   float64 `json:"revision"`
 	Score      float64 `json:"score"`
 }
 
-// Evaluate scores a schedule. It assumes the schedule is feasible (see Validate); it never changes it.
 func (p *Problem) Evaluate(s Schedule) Breakdown {
 	p.prepare()
 	placed := make([]int, len(p.Tasks))

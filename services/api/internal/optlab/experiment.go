@@ -10,25 +10,21 @@ import (
 	"time"
 )
 
-// Registry maps an algorithm name to its implementation.
 func Registry() map[string]Algorithm {
 	return map[string]Algorithm{"greedy": Greedy{}, "greedy_edf": GreedyEDF{}, "random": RandomSearch{}, "ga": GA{}, "pso": PSO{}, "gwo": GWO{}}
 }
 
-// Config fully determines an experiment (apart from run times). Re-running it prints the same numbers.
 type Config struct {
 	Workload   string   `json:"workload"`
-	Instances  int      `json:"instances"`   // different generated problems (seeds 1..Instances)
-	Repeats    int      `json:"repeats"`     // runs per instance with different algorithm seeds
-	Evaluation int      `json:"evaluations"` // objective evaluations per run
+	Instances  int      `json:"instances"`
+	Repeats    int      `json:"repeats"`
+	Evaluation int      `json:"evaluations"`
 	Algorithms []string `json:"algorithms"`
-	Weights    string   `json:"weights"` // preset name; "" means default
-	// CustomWeights, when set, replaces the preset.
+	Weights    string   `json:"weights"`
+
 	CustomWeights *Weights `json:"custom_weights,omitempty"`
 }
 
-// RunSeed derives the algorithm's random seed from the instance, repeat and algorithm, so adding or removing
-// another algorithm never changes anyone else's results.
 func RunSeed(instance, repeat int, algo string) int64 {
 	h := fnv.New64a()
 	fmt.Fprintf(h, "%d/%d/%s", instance, repeat, algo)
@@ -38,7 +34,7 @@ func RunSeed(instance, repeat int, algo string) int64 {
 type AlgoResult struct {
 	Algorithm   string    `json:"algorithm"`
 	Runs        int       `json:"runs"`
-	FeasiblePct float64   `json:"feasible_percent"` // share of runs whose schedule passed the independent validator
+	FeasiblePct float64   `json:"feasible_percent"`
 	Score       Stat      `json:"objective"`
 	Coverage    Stat      `json:"coverage"`
 	Deadline    Stat      `json:"deadline"`
@@ -48,16 +44,14 @@ type AlgoResult struct {
 	Revision    Stat      `json:"revision"`
 	Unscheduled Stat      `json:"unscheduled_tasks"`
 	RuntimeMs   Stat      `json:"runtime_ms"`
-	Stability   float64   `json:"stability_sd"` // mean over instances of the SD of the objective across repeats
-	Convergence []float64 `json:"convergence"`  // mean best-so-far at 20 points of the budget (nil for greedy)
+	Stability   float64   `json:"stability_sd"`
+	Convergence []float64 `json:"convergence"`
 }
 
-// Paired compares an algorithm with a deterministic baseline, or with another search algorithm, on the same
-// instances (Baseline names the second algorithm).
 type Paired struct {
 	Algorithm string `json:"algorithm"`
 	Baseline  string `json:"baseline"`
-	Diff      Stat   `json:"objective_difference"` // algorithm minus baseline, per instance (mean over repeats)
+	Diff      Stat   `json:"objective_difference"`
 	Wins      int    `json:"wins"`
 	Losses    int    `json:"losses"`
 	Ties      int    `json:"ties"`
@@ -77,14 +71,10 @@ type run struct {
 	curve    []float64
 }
 
-// Version identifies the model, objective and algorithms. It changes whenever a change could alter results,
-// and is stored with every experiment so a result can be tied to the code that produced it.
 const Version = "1.0"
 
-// Run executes the experiment. The deterministic baselines run once per instance.
 func Run(cfg Config) (Report, error) { return RunCtx(context.Background(), cfg) }
 
-// RunCtx is Run with cancellation, checked between algorithm runs.
 func RunCtx(ctx context.Context, cfg Config) (Report, error) {
 	reg := Registry()
 	if cfg.Instances < 1 || cfg.Repeats < 1 || cfg.Evaluation < 1 || len(cfg.Algorithms) == 0 {
@@ -95,7 +85,7 @@ func RunCtx(ctx context.Context, cfg Config) (Report, error) {
 			return Report{}, fmt.Errorf("unknown algorithm %q", n)
 		}
 	}
-	runs := map[string][][]run{} // algorithm -> instance -> repeats
+	runs := map[string][][]run{}
 	var instances []*Problem
 	for i := 1; i <= cfg.Instances; i++ {
 		p, err := Generate(cfg.Workload, int64(i))
@@ -118,7 +108,7 @@ func RunCtx(ctx context.Context, cfg Config) (Report, error) {
 	for _, a := range algos {
 		have[a] = true
 	}
-	for _, b := range []string{"greedy_edf", "greedy"} { // baselines are always run
+	for _, b := range []string{"greedy_edf", "greedy"} {
 		if !have[b] {
 			algos = append([]string{b}, algos...)
 		}
@@ -225,7 +215,7 @@ func RunCtx(ctx context.Context, cfg Config) (Report, error) {
 			rep.Paired = append(rep.Paired, pr)
 		}
 	}
-	// Head to head between search algorithms (alphabetical pairs, a minus b), paired by instance.
+
 	var search []string
 	for _, n := range algos {
 		if !isBaseline(n) {

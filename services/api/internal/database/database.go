@@ -1,4 +1,3 @@
-// Package database owns the PostgreSQL connection pool and schema migrations.
 package database
 
 import (
@@ -9,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Connect opens a pgx pool and verifies connectivity.
 func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {

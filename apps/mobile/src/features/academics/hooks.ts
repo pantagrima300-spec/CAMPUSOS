@@ -3,7 +3,6 @@ import { useCallback, useRef, useState } from "react";
 import type { FieldErrors } from "@campusos/api-contracts";
 import { ApiRequestError } from "../../lib/http";
 
-/** Loads data whenever the screen gains focus, so returning from a form shows fresh data. */
 export function useLoad<T>(fn: (signal: AbortSignal) => Promise<T>, deps: readonly unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -30,13 +29,11 @@ export function useLoad<T>(fn: (signal: AbortSignal) => Promise<T>, deps: readon
           if (!ctl.signal.aborted) setLoading(false);
         });
       return () => ctl.abort();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [tick, ...deps]),
   );
   return { data, error, loading, reload: () => setTick((n) => n + 1) };
 }
 
-/** Wraps a write: tracks pending state and maps API errors to field errors or a banner. */
 export function useSubmit() {
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});

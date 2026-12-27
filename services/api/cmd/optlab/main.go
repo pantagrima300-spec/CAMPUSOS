@@ -1,5 +1,3 @@
-// Command optlab runs the seeded optimisation experiments and prints a Markdown report. It reads no database
-// and no user data. The same flags always print the same numbers (run times excepted).
 package main
 
 import (

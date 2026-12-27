@@ -7,7 +7,6 @@ type AuthState =
   | { status: "loading" }
   | { status: "anonymous" }
   | { status: "authenticated" }
-  /** Stored credentials exist but the server could not be reached; do not sign the student out. */
   | { status: "offline" };
 
 interface AuthContextValue {
@@ -24,7 +23,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
 
-  // Restore the session on launch from the refresh token in secure storage.
   useEffect(() => {
     let cancelled = false;
     setState({ status: "loading" });

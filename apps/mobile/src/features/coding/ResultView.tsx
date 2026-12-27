@@ -40,7 +40,6 @@ function Row({ r, kind }: { r: CodeResult; kind: Submission["kind"] }) {
   );
 }
 
-/** Headline, hint, then per-test detail for a submission (finished or in flight). */
 export function ResultView({ s }: { s: Submission }) {
   const styles = useStyles();
   const { colors } = useTheme();

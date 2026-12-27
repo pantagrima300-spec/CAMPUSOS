@@ -2,7 +2,7 @@
 
 Research question: *which optimisation strategy produces the most effective feasible personalised study schedules under different workloads?* This document describes the shared problem model and what has been built. Results are in `docs/optlab-report.md`.
 
-## Decisions (made by Claude with the user's go-ahead; revisit if you disagree)
+## Design decisions (revisit if they no longer fit)
 
 - **Go, in-process, not a Python service.** The algorithms are small, the existing scheduler is Go, and a service would need a new container image (no download without permission). The boundary is a pure function from a `Problem` to a `Solution` (`algo.go`), so a Python service could replace it later without touching the API. This follows the brief's "do not introduce microservices unnecessarily"; move computation out only if profiling justifies it (a 4000-evaluation run takes about 0.1 to 0.2 s).
 - **The optimisation book was never supplied**, so nothing here claims to follow it. Algorithms are implemented from their standard published formulations and named as such in the code. **Modified GWO is not implemented**: the brief allows it only if its formulation is verified, and that cannot be done without the source.

@@ -11,21 +11,17 @@ import (
 	"github.com/coder/websocket"
 )
 
-// Event is one entry of a room's ordered event log. Most events are only a hint that some
-// resource changed ("tasks.changed"): clients then re-fetch it through the normal, authorised
-// REST endpoint, so permissions and block lists live in one place. Chat messages and timer
-// changes carry their data so they feel instant.
 type Event struct {
 	Seq      int64           `json:"seq"`
 	Type     string          `json:"type"`
 	Payload  json.RawMessage `json:"payload,omitempty"`
 	At       time.Time       `json:"at"`
-	SenderID string          `json:"-"` // chat only: used to apply each recipient's block list
+	SenderID string          `json:"-"`
 }
 
 const (
 	sendBuffer     = 64
-	maxConnsInRoom = 5 // per user per room
+	maxConnsInRoom = 5
 	ticketTTL      = 30 * time.Second
 )
 
@@ -33,14 +29,10 @@ type conn struct {
 	userID  string
 	roomID  string
 	out     chan []byte
-	blocked map[string]bool // users this recipient has blocked
+	blocked map[string]bool
 	close   func(code websocket.StatusCode, reason string)
 }
 
-// Hub fans events out to connected clients of this API process. It is single-instance by
-// design (see docs/architecture): running more than one API replica needs a shared pub/sub
-// (PostgreSQL LISTEN/NOTIFY or Redis) in front of Publish. The event log in PostgreSQL means a
-// client that reconnects to any instance can still catch up.
 type Hub struct {
 	mu      sync.Mutex
 	rooms   map[string]map[*conn]struct{}
@@ -58,8 +50,6 @@ func NewHub() *Hub {
 	return &Hub{rooms: map[string]map[*conn]struct{}{}, locks: map[string]*sync.Mutex{}, tickets: map[string]ticket{}, now: time.Now}
 }
 
-// Serialise runs fn while holding the room's lock, so events are persisted and broadcast in
-// the same order. fn returns the event it stored (or nil).
 func (h *Hub) Serialise(roomID string, fn func() (*Event, error)) error {
 	h.mu.Lock()
 	l, ok := h.locks[roomID]
@@ -94,14 +84,12 @@ func (h *Hub) broadcast(roomID string, ev Event) {
 		select {
 		case c.out <- raw:
 		default:
-			// Too slow to keep up: drop the connection. The client reconnects with ?after=seq
-			// and replays what it missed from the event log.
+
 			go c.close(websocket.StatusPolicyViolation, "slow consumer")
 		}
 	}
 }
 
-// Online lists the user ids currently connected to a room.
 func (h *Hub) Online(roomID string) map[string]bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -141,7 +129,6 @@ func (h *Hub) remove(c *conn) {
 	h.mu.Unlock()
 }
 
-// Kick closes every connection of a user in a room (removed, left or room closed to them).
 func (h *Hub) Kick(roomID, userID, reason string) {
 	h.mu.Lock()
 	var victims []*conn
@@ -156,7 +143,6 @@ func (h *Hub) Kick(roomID, userID, reason string) {
 	}
 }
 
-// SetBlocked updates the block list of a user's live connections.
 func (h *Hub) SetBlocked(userID, blockedID string, blocked bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -173,10 +159,6 @@ func (h *Hub) SetBlocked(userID, blockedID string, blocked bool) {
 	}
 }
 
-// IssueTicket returns a single-use, short-lived token that lets one WebSocket connect for one
-// user and room. Browsers cannot set an Authorization header on a WebSocket, and putting the
-// access token itself in a URL would leak it into logs and history, so the socket gets this
-// narrow ticket instead.
 func (h *Hub) IssueTicket(userID, roomID string) string {
 	b := make([]byte, 24)
 	_, _ = rand.Read(b)
@@ -184,7 +166,7 @@ func (h *Hub) IssueTicket(userID, roomID string) string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	now := h.now()
-	for k, v := range h.tickets { // drop expired tickets
+	for k, v := range h.tickets {
 		if now.After(v.expires) {
 			delete(h.tickets, k)
 		}
@@ -193,7 +175,6 @@ func (h *Hub) IssueTicket(userID, roomID string) string {
 	return t
 }
 
-// RedeemTicket consumes a ticket. It works once, for the room it was issued for.
 func (h *Hub) RedeemTicket(t, roomID string) (userID string, ok bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -208,7 +189,6 @@ func (h *Hub) RedeemTicket(t, roomID string) (userID string, ok bool) {
 	return tk.userID, true
 }
 
-// pump writes queued messages and pings until ctx ends or a write fails.
 func (c *conn) pump(ctx context.Context, ws *websocket.Conn) {
 	ping := time.NewTicker(25 * time.Second)
 	defer ping.Stop()
@@ -234,7 +214,6 @@ func (c *conn) pump(ctx context.Context, ws *websocket.Conn) {
 	}
 }
 
-// presence tells a room that someone connected or disconnected (not persisted, seq 0).
 func (h *Hub) presence(roomID string) {
 	h.broadcast(roomID, Event{Type: "presence.changed", At: h.now().UTC()})
 }

@@ -80,7 +80,6 @@ func pathID(w http.ResponseWriter, r *http.Request, name string) (string, bool) 
 	return id, true
 }
 
-// read decodes a body into v, then normalises and validates it.
 func read[T any](w http.ResponseWriter, r *http.Request, v *T, prep func() map[string]string) bool {
 	if err := httpx.DecodeJSON(w, r, v); err != nil {
 		httpx.WriteError(w, err)
@@ -102,8 +101,6 @@ func (h *Handler) overview(w http.ResponseWriter, r *http.Request, uid string) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, Analyse(snap, now))
 }
-
-// ---- DSA ----
 
 func (h *Handler) listDSA(w http.ResponseWriter, r *http.Request, uid string) {
 	q := r.URL.Query()
@@ -166,8 +163,6 @@ func (h *Handler) del(w http.ResponseWriter, r *http.Request, f func(context.Con
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// ---- projects ----
-
 func (h *Handler) listProjects(w http.ResponseWriter, r *http.Request, uid string) {
 	items, err := h.store.ListProjects(r.Context(), uid)
 	if err != nil {
@@ -210,8 +205,6 @@ func (h *Handler) updateProject(w http.ResponseWriter, r *http.Request, uid stri
 func (h *Handler) deleteProject(w http.ResponseWriter, r *http.Request, uid string) {
 	h.del(w, r, func(ctx context.Context, id string) error { return h.store.DeleteProject(ctx, uid, id) })
 }
-
-// ---- opportunities ----
 
 func (h *Handler) listOpps(w http.ResponseWriter, r *http.Request, uid string) {
 	q := r.URL.Query()
@@ -325,8 +318,6 @@ func (h *Handler) deleteEvent(w http.ResponseWriter, r *http.Request, uid string
 	}
 	httpx.WriteJSON(w, http.StatusOK, o)
 }
-
-// ---- checklist ----
 
 func (h *Handler) setChecklist(w http.ResponseWriter, r *http.Request, uid string) {
 	key := chi.URLParam(r, "key")

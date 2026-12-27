@@ -1,9 +1,5 @@
 import { z } from "zod";
 
-/**
- * PracticeLab contracts (Phase 6). The question bank is the student's own: nothing is supplied by
- * the platform, and a "previous-year" label is whatever the student typed, never verified.
- */
 
 export const QUESTION_KINDS = ["mcq", "numerical", "short", "long", "conceptual", "interview"] as const;
 export const SOURCE_KINDS = ["own", "pyq", "textbook", "other"] as const;
@@ -20,7 +16,6 @@ export const KIND_LABELS: Record<QuestionKind, string> = {
   interview: "Interview",
 };
 
-/** Written-answer kinds: the student reads the model answer and judges their own attempt (honour system). */
 export const SELF_GRADED_KINDS: readonly QuestionKind[] = ["short", "long", "conceptual", "interview"];
 export const isSelfGraded = (k: string): boolean => (SELF_GRADED_KINDS as readonly string[]).includes(k);
 export const MAX_HINTS = 3;
@@ -29,7 +24,6 @@ export const DIFFICULTY_LABELS: Record<number, string> = { 1: "Easy", 2: "Medium
 
 const guid = z.guid();
 
-// ---- inputs ----
 
 export const optionInputSchema = z.object({
   body: z.string().trim().min(1, "Enter the option text").max(500, "Use at most 500 characters"),
@@ -98,13 +92,11 @@ export const answerInputSchema = z.object({
   numeric_response: z.number().finite().optional(),
   self_correct: z.boolean().optional(),
   seconds: z.number().int().min(0).max(7200).optional(),
-  /** How sure the student was before seeing the result: 1 guessing, 2 fairly sure, 3 very sure. Their own report. */
   confidence: z.number().int().min(1).max(3).optional(),
 });
 export const CONFIDENCE_LABELS: Record<1 | 2 | 3, string> = { 1: "Guessing", 2: "Fairly sure", 3: "Very sure" };
 export type AnswerInput = z.infer<typeof answerInputSchema>;
 
-// ---- responses ----
 
 export const optionSchema = z.object({ id: z.string(), body: z.string(), is_correct: z.boolean() });
 
@@ -272,24 +264,20 @@ export const progressSchema = z.object({
 });
 export type Progress = z.infer<typeof progressSchema>;
 
-/** Whole seconds left until a server deadline, measured from the server's clock reading, never below 0. */
 export function secondsLeft(deadline: string, serverTime: string, elapsedMsSinceFetch: number): number {
   const left = Date.parse(deadline) - Date.parse(serverTime) - elapsedMsSinceFetch;
   return Math.max(0, Math.ceil(left / 1000));
 }
 
-/** "m:ss" for a number of seconds. */
 export function formatClock(total: number): string {
   const s = Math.max(0, Math.floor(total));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** Score as a whole percentage, or null when nothing has been answered. */
 export function scorePercent(s: Pick<Summary, "answered" | "correct">): number | null {
   return s.answered === 0 ? null : Math.round((s.correct / s.answered) * 100);
 }
 
-/** Splits "a, b ,A" into normalised tags the way the server will: lowercase, trimmed, unique. */
 export function parseTags(text: string): string[] {
   const seen = new Set<string>();
   for (const t of text.split(",")) {

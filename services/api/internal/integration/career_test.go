@@ -73,7 +73,6 @@ func TestCareerEndToEnd(t *testing.T) {
 		call(401, "GET", K(p), "", nil)
 	}
 
-	// ---- DSA ----
 	call(422, "POST", K("/dsa"), tokA, map[string]any{"title": "x", "topic": "astrology"})
 	call(422, "POST", K("/dsa"), tokA, map[string]any{"title": "x", "topic": "arrays", "url": "javascript:alert(1)"})
 	d1 := call(201, "POST", K("/dsa"), tokA, map[string]any{"title": "Two Sum", "topic": "hashing", "difficulty": 1, "platform": "LeetCode", "url": "https://leetcode.com/problems/two-sum"})
@@ -108,7 +107,6 @@ func TestCareerEndToEnd(t *testing.T) {
 	}
 	call(400, "GET", K("/dsa?topic=nope"), tokA, nil)
 
-	// ---- isolation ----
 	call(404, "PUT", K("/dsa/"+id1), tokB, map[string]any{"title": "hijack", "topic": "arrays"})
 	call(404, "DELETE", K("/dsa/"+id1), tokB, nil)
 	call(404, "DELETE", K("/dsa/not-an-id"), tokA, nil)
@@ -116,18 +114,16 @@ func TestCareerEndToEnd(t *testing.T) {
 		t.Fatalf("B sees A's items: %v", l)
 	}
 
-	// ---- cap, enforced under the advisory lock ----
 	saved := career.MaxDSA
 	career.MaxDSA = 2
 	call(409, "POST", K("/dsa"), tokA, map[string]any{"title": "Third", "topic": "arrays"})
 	career.MaxDSA = saved
 
-	// ---- projects ----
 	call(422, "POST", K("/projects"), tokA, map[string]any{"title": "P", "repo_url": "ftp://x.org/r"})
 	call(422, "POST", K("/projects"), tokA, map[string]any{"title": "P", "highlights": []string{"1", "2", "3", "4", "5", "6"}})
 	p := call(201, "POST", K("/projects"), tokA, map[string]any{"title": "CampusOS", "summary": "A student-first workspace for coursework, practice and placement preparation.", "tech": []string{"Go", "go", "React"}, "status": "shipped", "featured": true, "started_on": "2026-01-15"})
 	if len(p["tech"].([]any)) != 2 || p["started_on"] != "2026-01-15" || len(p["gaps"].([]any)) != 2 {
-		t.Fatalf("project: %v", p) // shipped without repo link and without highlights
+		t.Fatalf("project: %v", p)
 	}
 	pid := str(p, "id")
 	p = call(200, "PUT", K("/projects/"+pid), tokA, map[string]any{"title": "CampusOS", "summary": "A student-first workspace for coursework, practice and placement preparation.", "tech": []string{"Go"}, "status": "shipped", "repo_url": "https://github.com/AgrimaPant/campusos", "highlights": []string{"Isolated code runner"}})
@@ -137,8 +133,7 @@ func TestCareerEndToEnd(t *testing.T) {
 	call(404, "PUT", K("/projects/"+pid), tokB, map[string]any{"title": "hijack"})
 	call(404, "DELETE", K("/projects/"+pid), tokB, nil)
 
-	// ---- opportunities ----
-	call(422, "POST", K("/opportunities"), tokA, map[string]any{"kind": "job", "title": "SDE"}) // no source
+	call(422, "POST", K("/opportunities"), tokA, map[string]any{"kind": "job", "title": "SDE"})
 	call(422, "POST", K("/opportunities"), tokA, map[string]any{"kind": "lottery", "title": "SDE", "source_label": "x"})
 	dl := time.Now().Add(3 * 24 * time.Hour).UTC().Format(time.RFC3339)
 	o := call(201, "POST", K("/opportunities"), tokA, map[string]any{"kind": "internship", "title": "SDE Intern", "organisation": "Acme", "source_label": "Placement cell notice", "url": "https://acme.example/jobs/1", "deadline": dl})
@@ -151,7 +146,7 @@ func TestCareerEndToEnd(t *testing.T) {
 	if appliedAt == nil || len(o["events"].([]any)) != 1 || o["events"].([]any)[0].(map[string]any)["status_to"] != "applied" {
 		t.Fatalf("applied: %v", o)
 	}
-	o = call(200, "PUT", K("/opportunities/"+oid+"/status"), tokA, map[string]any{"status": "applied"}) // no change: no new history
+	o = call(200, "PUT", K("/opportunities/"+oid+"/status"), tokA, map[string]any{"status": "applied"})
 	if len(o["events"].([]any)) != 1 {
 		t.Fatalf("same status must not add history: %v", o["events"])
 	}
@@ -174,7 +169,7 @@ func TestCareerEndToEnd(t *testing.T) {
 			statusEv = str(e.(map[string]any), "id")
 		}
 	}
-	call(404, "DELETE", K("/opportunities/"+oid+"/events/"+statusEv), tokA, nil) // history is not editable
+	call(404, "DELETE", K("/opportunities/"+oid+"/events/"+statusEv), tokA, nil)
 	call(404, "DELETE", K("/opportunities/"+oid+"/events/"+evID), tokB, nil)
 	call(404, "GET", K("/opportunities/"+oid), tokB, nil)
 	call(404, "PUT", K("/opportunities/"+oid+"/status"), tokB, map[string]any{"status": "offer"})
@@ -195,12 +190,10 @@ func TestCareerEndToEnd(t *testing.T) {
 		t.Fatalf("search by organisation: %v", l)
 	}
 
-	// ---- checklist ----
 	call(404, "PUT", K("/checklist/bribe"), tokA, map[string]any{"done": true})
 	call(204, "PUT", K("/checklist/resume"), tokA, map[string]any{"done": true})
-	call(204, "PUT", K("/checklist/resume"), tokA, map[string]any{"done": true}) // idempotent
+	call(204, "PUT", K("/checklist/resume"), tokA, map[string]any{"done": true})
 
-	// ---- overview ----
 	ov := call(200, "GET", K("/overview"), tokA, nil)
 	dsa := ov["dsa"].(map[string]any)
 	if dsa["total"] != 2.0 || dsa["solved"] != 1.0 || dsa["covered_topics"] != 1.0 {
@@ -229,7 +222,6 @@ func TestCareerEndToEnd(t *testing.T) {
 		t.Fatalf("B must see none of A's data: %v", ovB)
 	}
 
-	// ---- deleting an opportunity removes its history ----
 	call(204, "DELETE", K("/opportunities/"+oid), tokA, nil)
 	var left int
 	if err := pool.QueryRow(ctx, `SELECT count(*)::int FROM opportunity_events WHERE opportunity_id = $1::uuid`, oid).Scan(&left); err != nil || left != 0 {

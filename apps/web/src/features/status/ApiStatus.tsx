@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchHealth } from "../../lib/api";
 
-/** Live connection status to the CampusOS API (real request, no mock data). */
 export function ApiStatus() {
   const { data, error, isPending, isFetching, refetch } = useQuery({
     queryKey: ["health"],

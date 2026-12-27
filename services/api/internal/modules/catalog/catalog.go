@@ -1,7 +1,3 @@
-// Package catalog serves shared reference metadata (universities, departments,
-// programmes). It is a labelling aid for students' own workspaces: it implies no
-// institutional partnership and no verified records. Students may add entries
-// that are missing, within a per-user cap.
 package catalog
 
 import (
@@ -18,7 +14,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/auth"
 )
 
-// MaxUserContributions bounds how many reference rows one student may add.
 const MaxUserContributions = 25
 
 type University struct {
@@ -27,14 +22,12 @@ type University struct {
 	Slug     string `json:"slug"`
 	Country  string `json:"country,omitempty"`
 	State    string `json:"state,omitempty"`
-	Source   string `json:"source"`   // seed | student | wikidata
-	Verified bool   `json:"verified"` // name reviewed; NOT an institutional partnership
+	Source   string `json:"source"`
+	Verified bool   `json:"verified"`
 }
 
-// UniFilter narrows a university search. Empty fields do not filter.
 type UniFilter struct{ Q, Country, State string }
 
-// Place is a country or state with the number of universities listed in it.
 type Place struct {
 	Name  string `json:"name"`
 	Count int    `json:"count"`
@@ -56,8 +49,6 @@ type Programme struct {
 
 var ErrNotFound = errors.New("not found")
 
-// Store is the persistence port. Create* return created=false with the existing
-// row when an equivalent entry already exists.
 type Store interface {
 	SearchUniversities(ctx context.Context, f UniFilter, limit int) ([]University, error)
 	Countries(ctx context.Context) ([]Place, error)
@@ -74,7 +65,6 @@ type Handler struct{ store Store }
 
 func NewHandler(s Store) *Handler { return &Handler{store: s} }
 
-// Routes returns the catalog routes; mount them behind authentication.
 func (h *Handler) Routes() http.Handler {
 	r := chi.NewRouter()
 	r.Get("/taxonomy", h.taxonomy)
@@ -91,7 +81,6 @@ func (h *Handler) Routes() http.Handler {
 
 var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
-// IsUUID reports whether s is a canonical UUID.
 func IsUUID(s string) bool { return uuidRe.MatchString(s) }
 
 func pathID(r *http.Request) (string, error) {
@@ -104,13 +93,12 @@ func pathID(r *http.Request) (string, error) {
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
-// Slugify lowercases name and joins ASCII alphanumeric runs with hyphens.
 func Slugify(name string) string {
 	return strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(name), "-"), "-")
 }
 
 func cleanName(s string) (string, bool) {
-	s = strings.Join(strings.Fields(s), " ") // trim + collapse whitespace
+	s = strings.Join(strings.Fields(s), " ")
 	n := utf8.RuneCountInString(s)
 	return s, n >= 2 && n <= 120
 }
@@ -122,7 +110,7 @@ func (h *Handler) searchUniversities(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, httpx.BadRequest("search text is too long"))
 		return
 	}
-	// Browsing a country or state returns a longer page than a free-text search.
+
 	limit := 20
 	if f.Country != "" || f.State != "" {
 		limit = 300
@@ -165,7 +153,6 @@ type nameBody struct {
 	DurationTerms *int   `json:"duration_terms"`
 }
 
-// checkQuota enforces the per-student cap on contributed reference rows.
 func (h *Handler) checkQuota(ctx context.Context, userID string) error {
 	n, err := h.store.CountCreatedBy(ctx, userID)
 	if err != nil {

@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// latestWrong is true for a question whose most recent attempt was wrong.
 const latestWrong = `(SELECT a.is_correct FROM question_attempts a WHERE a.question_id = q.id AND a.user_id = q.user_id ORDER BY a.created_at DESC LIMIT 1) = false`
 
 const (
@@ -19,17 +18,17 @@ const (
 type Overall struct {
 	Attempts           int  `json:"attempts"`
 	Correct            int  `json:"correct"`
-	Accuracy           *int `json:"accuracy"` // whole percent over all attempts, nil when none
+	Accuracy           *int `json:"accuracy"`
 	QuestionsAttempted int  `json:"questions_attempted"`
-	CurrentlyRight     int  `json:"currently_right"` // most recent attempt right
-	NeedsRevision      int  `json:"needs_revision"`  // most recent attempt wrong
-	AvgSeconds         *int `json:"avg_seconds"`     // device-reported, nil when none
-	TimedAttempts      int  `json:"timed_attempts"`  // attempts that carried a time
-	ActiveDays         int  `json:"active_days"`     // days with at least one attempt in the window
+	CurrentlyRight     int  `json:"currently_right"`
+	NeedsRevision      int  `json:"needs_revision"`
+	AvgSeconds         *int `json:"avg_seconds"`
+	TimedAttempts      int  `json:"timed_attempts"`
+	ActiveDays         int  `json:"active_days"`
 }
 
 type DayStat struct {
-	Date     string `json:"date"` // UTC calendar day
+	Date     string `json:"date"`
 	Attempts int    `json:"attempts"`
 	Correct  int    `json:"correct"`
 }
@@ -72,7 +71,6 @@ type Progress struct {
 	Statement string        `json:"statement"`
 }
 
-// Percent is correct/total as a whole percent, or nil when total is zero.
 func Percent(correct, total int) *int {
 	if total <= 0 {
 		return nil
@@ -81,8 +79,6 @@ func Percent(correct, total int) *int {
 	return &p
 }
 
-// FillDays returns exactly ProgressDays consecutive UTC days ending on now's day, using counts where a
-// day has some and zeros elsewhere.
 func FillDays(counts map[string]DayStat, now time.Time) []DayStat {
 	out := make([]DayStat, 0, ProgressDays)
 	end := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
@@ -97,7 +93,6 @@ func FillDays(counts map[string]DayStat, now time.Time) []DayStat {
 	return out
 }
 
-// WeakestUnits keeps units with enough attempts to mean something, lowest accuracy first.
 func WeakestUnits(units []UnitStat) []UnitStat {
 	out := []UnitStat{}
 	for _, u := range units {
@@ -123,7 +118,7 @@ func WeakestUnits(units []UnitStat) []UnitStat {
 
 func (s *PGStore) Progress(ctx context.Context, uid, subjectID string, now time.Time) (Progress, error) {
 	p := Progress{Window: ProgressDays, Statement: ProgressStatment, Subjects: []SubjectStat{}, Kinds: []KindStat{}, WeakUnits: []UnitStat{}}
-	// $2 is the optional subject filter ('' = all subjects).
+
 	const sf = ` AND ($2 = '' OR q.subject_id = NULLIF($2, '')::uuid)`
 	const attempts = ` FROM question_attempts a JOIN questions q ON q.id = a.question_id AND q.user_id = a.user_id WHERE a.user_id = $1::uuid` + sf
 

@@ -15,16 +15,10 @@ import { getRoom, getTicket, keys } from "./api";
 
 const API_BASE: string = import.meta.env.VITE_API_BASE_URL ?? "";
 
-/** Same-origin in development (the Vite proxy forwards WebSockets); otherwise the configured API origin. */
 function apiOrigin(): string {
   return API_BASE !== "" ? API_BASE : window.location.origin;
 }
 
-/**
- * Keeps a room's cached data live. Most events only say "this changed"; they invalidate the
- * matching query so the data comes back through the normal authorised REST endpoint.
- * Chat messages and timer changes carry their data and are written straight to the cache.
- */
 export function useRoomLive(roomId: string, startSeq: number | null, onGone: () => void): ConnectionStatus {
   const qc = useQueryClient();
   const [status, setStatus] = useState<ConnectionStatus>("connecting");

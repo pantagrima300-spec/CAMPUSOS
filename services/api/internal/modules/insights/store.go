@@ -7,7 +7,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Store loads the raw aggregates. Every statement filters by user_id.
 type Store interface {
 	Snapshot(ctx context.Context, uid string, now time.Time) (Snapshot, error)
 	CountAIUses(ctx context.Context, uid string, since time.Time) (int, error)

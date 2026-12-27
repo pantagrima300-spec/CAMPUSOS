@@ -13,18 +13,15 @@ import (
 )
 
 var (
-	// ErrNotConfigured means no AI provider is configured; the feature that needs it is unavailable.
 	ErrNotConfigured = errors.New("ai provider not configured")
-	// ErrProviderBusy is a rate limit or overload at the provider (retry later).
+
 	ErrProviderBusy = errors.New("ai provider is busy")
-	// ErrProvider is any other provider failure. Its message never contains request or response bodies,
-	// which hold the student's private text.
+
 	ErrProvider = errors.New("ai provider request failed")
 )
 
-// Msg is one conversation turn sent to the model.
 type Msg struct {
-	Role    string `json:"role"` // user | assistant
+	Role    string `json:"role"`
 	Content string `json:"content"`
 }
 
@@ -32,17 +29,15 @@ type GenRequest struct {
 	System    string
 	Messages  []Msg
 	MaxTokens int
-	Tools     []Tool // optional: actions the model may propose (it never runs them)
+	Tools     []Tool
 }
 
-// Tool describes one action the model may propose. Schema is a JSON Schema object for its input.
 type Tool struct {
 	Name        string
 	Description string
 	Schema      map[string]any
 }
 
-// ToolCall is one proposal from the model. Input is untrusted JSON and is validated before anything is stored.
 type ToolCall struct {
 	Name  string
 	Input json.RawMessage
@@ -56,11 +51,8 @@ type GenResult struct {
 	ToolCalls    []ToolCall
 }
 
-// ToolCapable is implemented by generators that can return tool calls. Without it the assistant never
-// offers actions.
 type ToolCapable interface{ SupportsTools() bool }
 
-// anthropicTools converts tool definitions to the Messages API shape.
 func anthropicTools(ts []Tool) []map[string]any {
 	out := make([]map[string]any, len(ts))
 	for i, t := range ts {
@@ -71,14 +63,11 @@ func anthropicTools(ts []Tool) []map[string]any {
 
 func (g *AnthropicGenerator) SupportsTools() bool { return true }
 
-// Generator produces text from a model. Implementations: AnthropicGenerator; tests use a fake.
 type Generator interface {
 	Generate(ctx context.Context, req GenRequest) (GenResult, error)
 	Name() string
 }
 
-// Embedder turns texts into vectors. Implementations: OpenAIEmbedder (any OpenAI-compatible
-// /embeddings endpoint). When none is configured retrieval is keyword-only.
 type Embedder interface {
 	Embed(ctx context.Context, texts []string) ([][]float32, error)
 	Model() string
@@ -86,7 +75,6 @@ type Embedder interface {
 
 func newHTTPClient() *http.Client { return &http.Client{Timeout: 60 * time.Second} }
 
-// doJSON posts body and decodes a JSON reply, mapping failures to the sentinel errors above.
 func doJSON(ctx context.Context, c *http.Client, url string, headers map[string]string, body, out any) error {
 	buf, err := json.Marshal(body)
 	if err != nil {
@@ -123,8 +111,6 @@ func doJSON(ctx context.Context, c *http.Client, url string, headers map[string]
 	}
 	return nil
 }
-
-// ---- Anthropic Messages API ----
 
 type AnthropicGenerator struct {
 	baseURL, apiKey, model string
@@ -179,8 +165,6 @@ func (g *AnthropicGenerator) Generate(ctx context.Context, r GenRequest) (GenRes
 	}
 	return GenResult{Text: text, Model: model, InputTokens: reply.Usage.In, OutputTokens: reply.Usage.Out, ToolCalls: calls}, nil
 }
-
-// ---- OpenAI-compatible embeddings ----
 
 type OpenAIEmbedder struct {
 	baseURL, apiKey, model string

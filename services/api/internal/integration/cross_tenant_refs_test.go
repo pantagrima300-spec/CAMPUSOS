@@ -21,18 +21,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// TestCrossTenantReferences closes a gap in the route sweep. The sweep sends every route generic bodies, and most
-// create/update routes answer 422 to those before they ever look at an id inside the body, so "the sweep passed"
-// said little about references. Here each case is a REAL request with a VALID body that refers to other objects
-// (subject_id, question_id, document_id, room id, ...). Each case runs twice:
-//
-//	control: every id belongs to the caller. It must succeed (2xx, or 409 "already exists"), which proves the body
-//	         is valid and the route really reaches its reference handling.
-//	attack:  the same request with one id swapped for the victim's. It must be refused (never 2xx, never 5xx),
-//	         reveal nothing of the victim, and leave the victim's data and the caller's rows free of the victim's ids.
-//
-// A case whose control fails means the case is wrong, not the server, and fails the test, so a bad body cannot
-// silently turn the attack into a vacuous pass.
 func TestCrossTenantReferences(t *testing.T) {
 	baseURL := os.Getenv("TEST_DATABASE_URL")
 	if baseURL == "" {
@@ -83,8 +71,6 @@ func TestCrossTenantReferences(t *testing.T) {
 	}
 	seedVictim(t, ctx, pool, c, tok["victim"], uid["victim"], uid["member"])
 
-	// The attacker gets a complete, ordinary account of their own (workspace, consent, subject, questions, a room,
-	// ...), so that control requests are valid and attack requests are not refused merely for a missing prerequisite.
 	soon := time.Now().AddDate(0, 0, 5).Format("2006-01-02")
 	atok, auid := tok["attacker"], uid["attacker"]
 	exec := func(sql string, args ...any) {
@@ -134,7 +120,6 @@ func TestCrossTenantReferences(t *testing.T) {
 	topicA := one(`SELECT id::text FROM topics WHERE user_id = $1::uuid ORDER BY sort_order LIMIT 1`, auid)
 	attA := one(`SELECT id::text FROM question_attempts WHERE user_id = $1::uuid LIMIT 1`, auid)
 
-	// The victim's counterparts, by the same names.
 	first := func(sql string) string { return one(sql, uid["victim"]) }
 	vic := map[string]string{
 		"subject":    first(`SELECT id::text FROM subjects WHERE user_id = $1::uuid ORDER BY created_at, id LIMIT 1`),
@@ -200,9 +185,9 @@ func TestCrossTenantReferences(t *testing.T) {
 	rfc := func(d int) string { return time.Now().AddDate(0, 0, d).UTC().Format(time.RFC3339) }
 	type tcase struct {
 		name    string
-		foreign []string // names of ids swapped for the victim's in the attack
+		foreign []string
 		build   func(id func(string) string) (method, path string, body any)
-		control []int // extra status codes accepted for the control (default 2xx and 409)
+		control []int
 	}
 	cases := []tcase{
 		{"create question in another student's subject", []string{"subject"}, func(id func(string) string) (string, string, any) {
@@ -336,7 +321,7 @@ func TestCrossTenantReferences(t *testing.T) {
 	for _, tc := range cases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
-			// control: everything is mine
+
 			m, p, body := tc.build(func(n string) string { return own[n] })
 			ctl := send(m, p, body)
 			ok := ctl.code >= 200 && ctl.code < 300 || ctl.code == 409
@@ -346,7 +331,7 @@ func TestCrossTenantReferences(t *testing.T) {
 			if !ok {
 				t.Fatalf("CONTROL FAILED (the case is wrong, not the server): %s %s answered %d: %.300s", m, p, ctl.code, ctl.body)
 			}
-			// attack: swap the named ids for the victim's
+
 			swap := map[string]bool{}
 			for _, f := range tc.foreign {
 				swap[f] = true
@@ -368,7 +353,7 @@ func TestCrossTenantReferences(t *testing.T) {
 				t.Errorf("unexpected status %d for %s %s", res.code, m, p)
 			}
 			if l := leaks(res.body); l != "" {
-				// echoing the id the caller just supplied is not a leak; anything else is
+
 				stripped := bytes.ReplaceAll(res.body, []byte(vic[tc.foreign[0]]), nil)
 				if leaks(stripped) != "" {
 					t.Errorf("LEAK: %s %s answered %d containing %q: %.300s", m, p, res.code, l, res.body)

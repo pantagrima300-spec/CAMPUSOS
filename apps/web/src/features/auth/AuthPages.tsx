@@ -8,7 +8,6 @@ import { AuthLayout, Button, ErrorBanner, Field } from "../../components/ui";
 import { ApiRequestError } from "../../lib/http";
 import { useAuth } from "./AuthProvider";
 
-/** Copies server-side field errors onto the form; returns a banner message otherwise. */
 export function applyServerError<T extends FieldValues>(e: unknown, setError: UseFormSetError<T>): string | null {
   if (!(e instanceof ApiRequestError)) return "Something went wrong. Please try again.";
   const entries = Object.entries(e.fields);

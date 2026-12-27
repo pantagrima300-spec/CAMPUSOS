@@ -1,9 +1,7 @@
 import { vi } from "vitest";
 
-/** `sse` answers with a text/event-stream whose chunks arrive one at a time; `hold` then keeps it open until the request is aborted. */
 type Handler = (req: { method: string; body: unknown; auth: string | null }) => { status?: number; body?: unknown; sse?: string[]; hold?: boolean };
 
-/** Routes fetch calls by "METHOD /path" (no /api/v1 prefix) and records them. */
 export function mockApi(routes: Record<string, Handler>) {
   const calls: { key: string; body: unknown; auth: string | null }[] = [];
   const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

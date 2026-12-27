@@ -1,9 +1,3 @@
-// Package knowledge is the personal academic knowledge graph: units, topics, subtopics and concepts a student
-// has (or has asked the parser to suggest) for each subject, and the relationships between them.
-//
-// Nothing here is authoritative. Every node and edge records its origin (student or extracted), a heuristic
-// confidence and a review status. Extracted items start as "suggested" and only count towards prerequisite
-// gaps once the student confirms them. Everything is private to the student.
 package knowledge
 
 import (
@@ -20,12 +14,10 @@ var (
 	ErrCycle    = errors.New("this relationship would create a cycle")
 )
 
-// ConflictError carries a message that is safe to show to the student.
 type ConflictError struct{ Msg string }
 
 func (e *ConflictError) Error() string { return e.Msg }
 
-// Limits per student. Enforced under an advisory lock.
 var (
 	MaxNodes       = 2000
 	MaxEdges       = 6000
@@ -73,13 +65,11 @@ type Edge struct {
 	Status     string   `json:"status"`
 }
 
-// Graph is one subject's nodes and every edge touching them. External holds the nodes at the far end of
-// cross-subject edges so the client can label them.
 type Graph struct {
 	Nodes    []Node               `json:"nodes"`
 	Edges    []Edge               `json:"edges"`
 	External []Node               `json:"external"`
-	Links    map[string]LinkCount `json:"links"` // node id -> how many documents and questions the student attached
+	Links    map[string]LinkCount `json:"links"`
 }
 
 type LinkCount struct {
@@ -117,7 +107,7 @@ type ImportInput struct {
 
 type BulkInput struct {
 	SubjectID string `json:"subject_id"`
-	Action    string `json:"action"` // confirm_suggested | discard_suggested
+	Action    string `json:"action"`
 }
 
 type ImportResult struct {
@@ -132,16 +122,13 @@ type BulkResult struct {
 	Edges int `json:"edges"`
 }
 
-// Prereq is a node reached by following confirmed (or, if asked, suggested) REQUIRES edges.
 type Prereq struct {
 	Node         Node    `json:"node"`
 	Depth        int     `json:"depth"`
-	AllConfirmed bool    `json:"all_confirmed"` // every edge on the way here is student-confirmed
-	TopicStatus  *string `json:"topic_status"`  // status of the linked planner topic, if any
+	AllConfirmed bool    `json:"all_confirmed"`
+	TopicStatus  *string `json:"topic_status"`
 }
 
-// Gap is a possible prerequisite gap: a node whose linked topic is under way while a confirmed prerequisite's
-// linked topic has not been started. It is a prompt to check, not a finding about the student's knowledge.
 type Gap struct {
 	Node         Node   `json:"node"`
 	Prerequisite Node   `json:"prerequisite"`
@@ -151,8 +138,7 @@ type Gap struct {
 
 type GapReport struct {
 	Gaps []Gap `json:"gaps"`
-	// UnlinkedPrerequisites counts confirmed prerequisites that are not linked to a planner topic. Nothing
-	// is known about them, so they are not reported as gaps.
+
 	UnlinkedPrerequisites int      `json:"unlinked_prerequisites"`
 	Notes                 []string `json:"notes"`
 }
@@ -211,7 +197,6 @@ func (v EdgeInput) Validate() map[string]string {
 	return f
 }
 
-// reviewable: a student can only confirm or reject.
 func (v StatusInput) Validate() map[string]string {
 	if v.Status != StatusConfirmed && v.Status != StatusRejected {
 		return map[string]string{"status": "must be confirmed or rejected"}
@@ -243,7 +228,6 @@ func (v BulkInput) Validate() map[string]string {
 	return f
 }
 
-// checkEdgeShape applies the rules that need only the two nodes: same-subject and hierarchy rules.
 func checkEdgeShape(kind string, from, to Node) error {
 	switch kind {
 	case EdgeContains:

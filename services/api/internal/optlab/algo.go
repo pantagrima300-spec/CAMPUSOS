@@ -8,16 +8,13 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/planner"
 )
 
-// Budget is the number of objective evaluations an algorithm may spend. Every search algorithm gets the
-// same budget on the same instance, so they are compared at equal cost (not equal iterations).
 type Budget struct{ Evaluations int }
 
-// Solution is what an algorithm returns.
 type Solution struct {
 	Schedule    Schedule
 	Breakdown   Breakdown
 	Evaluations int
-	// Convergence is the best score found so far at 20 evenly spaced points of the budget (nil for greedy).
+
 	Convergence []float64
 }
 
@@ -28,9 +25,8 @@ type Algorithm interface {
 
 const curvePoints = 20
 
-// evaluator spends the budget, tracks the best vector and records the convergence curve.
 type evaluator struct {
-	fn     func([]float64) float64 // objective over a key vector (replaceable in tests)
+	fn     func([]float64) float64
 	p      *Problem
 	budget int
 	used   int
@@ -47,7 +43,6 @@ func newEvaluator(p *Problem, b Budget) *evaluator {
 
 func (e *evaluator) done() bool { return e.used >= e.budget }
 
-// eval scores a vector, or returns -1 without scoring once the budget is spent.
 func (e *evaluator) eval(keys []float64) float64 {
 	if e.done() {
 		return -1
@@ -82,10 +77,6 @@ func randomVec(rng *rand.Rand, n int) []float64 {
 
 func clamp01(x float64) float64 { return math.Min(1, math.Max(0, x)) }
 
-// ---- greedy baseline: the scheduler CampusOS already ships ----
-
-// Greedy runs planner.Schedule unchanged: higher priority first, each session on the lightest day with room.
-// It knows nothing about deadlines, subjects, preferences or revision, which is the point of the baseline.
 type Greedy struct{}
 
 func (Greedy) Name() string { return "greedy" }
@@ -108,13 +99,6 @@ func (Greedy) Solve(p *Problem, _ Budget, _ *rand.Rand) Solution {
 	return Solution{Schedule: s, Breakdown: p.Evaluate(s), Evaluations: 1}
 }
 
-// ---- deadline-aware greedy: a heuristic that knows the objective ----
-
-// GreedyEDF is a deterministic heuristic, not a search: units are ordered by earliest deadline then higher
-// priority (tasks without a deadline last), every unit asks for the earliest day with room, and revision
-// units ask for the last day. It uses the same decoder as the metaheuristics, so it shares their constraints.
-// It exists so that a search algorithm has to beat a sensible rule that knows about deadlines, not only the
-// scheduler CampusOS ships.
 type GreedyEDF struct{}
 
 func (GreedyEDF) Name() string { return "greedy_edf" }
@@ -153,8 +137,6 @@ func (GreedyEDF) Solve(p *Problem, _ Budget, _ *rand.Rand) Solution {
 	return Solution{Schedule: s, Breakdown: p.Evaluate(s), Evaluations: 1}
 }
 
-// ---- random search: the sanity baseline for every metaheuristic ----
-
 type RandomSearch struct{}
 
 func (RandomSearch) Name() string { return "random" }
@@ -167,17 +149,12 @@ func (RandomSearch) Solve(p *Problem, b Budget, rng *rand.Rand) Solution {
 	return e.solution()
 }
 
-// ---- genetic algorithm ----
-
-// GA is a real-coded genetic algorithm (Holland 1975; Goldberg 1989): tournament selection, BLX-alpha blend
-// crossover (alpha 0.5, after Eshelman and Schaffer 1993), Gaussian mutation, elitism. Parameters are
-// textbook defaults, not tuned; tuning is part of the experiment's stated limitations.
 type GA struct {
-	Pop       int     // population size (default 40)
-	Elite     int     // individuals copied unchanged (default 2)
-	Tourney   int     // tournament size (default 3)
-	Crossover float64 // crossover probability (default 0.9)
-	Sigma     float64 // mutation standard deviation (default 0.15)
+	Pop       int
+	Elite     int
+	Tourney   int
+	Crossover float64
+	Sigma     float64
 }
 
 func (GA) Name() string { return "ga" }

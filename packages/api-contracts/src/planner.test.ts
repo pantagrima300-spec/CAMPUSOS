@@ -36,7 +36,7 @@ describe("importInputSchema", () => {
   it("rejects blank text and text over 64 KB (counted in bytes)", () => {
     expect(importInputSchema.safeParse({ text: "  \n " }).success).toBe(false);
     expect(importInputSchema.safeParse({ text: "Arrays" }).success).toBe(true);
-    expect(importInputSchema.safeParse({ text: "é".repeat(33 * 1024) }).success).toBe(false); // 66 KB in UTF-8 though only 33k characters
+    expect(importInputSchema.safeParse({ text: "é".repeat(33 * 1024) }).success).toBe(false);
   });
 });
 
@@ -47,10 +47,10 @@ describe("helpers", () => {
     expect(minutesLabel(90)).toBe("1 h 30 min");
   });
   it("mondayOf finds the Monday on or before the date", () => {
-    expect(mondayOf("2026-03-09")).toBe("2026-03-09"); // Monday
-    expect(mondayOf("2026-03-15")).toBe("2026-03-09"); // Sunday
-    expect(mondayOf("2026-03-01")).toBe("2026-02-23"); // Sunday, crosses a month
-    expect(mondayOf("2027-01-01")).toBe("2026-12-28"); // crosses a year
+    expect(mondayOf("2026-03-09")).toBe("2026-03-09");
+    expect(mondayOf("2026-03-15")).toBe("2026-03-09");
+    expect(mondayOf("2026-03-01")).toBe("2026-02-23");
+    expect(mondayOf("2027-01-01")).toBe("2026-12-28");
   });
   it("nowLocal has the shape the API expects", () => expect(nowLocal(new Date(2026, 2, 9, 7, 5))).toBe("2026-03-09T07:05"));
   it("explainPriority names the main drivers, and says so when there are none", () => {

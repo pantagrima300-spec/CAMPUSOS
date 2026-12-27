@@ -81,7 +81,7 @@ describe("Assistant", () => {
     expect(await screen.findByText(/searched by keyword/)).toBeTruthy();
     const sent = api.body("POST /assistant/documents") as { multipart: boolean; contentType: string | null };
     expect(sent.multipart).toBe(true);
-    expect(sent.contentType).toBeNull(); // the multipart boundary must come from fetch, not a JSON header
+    expect(sent.contentType).toBeNull();
     expect(append).toHaveBeenCalledWith("file", { uri: "file:///c/notes.txt", name: "notes.txt", type: "text/plain" });
     expect(append).toHaveBeenCalledWith("title", "Notes");
     append.mockRestore();
@@ -139,7 +139,7 @@ describe("Assistant", () => {
     await fireEvent.press(await screen.findByRole("link", { name: "Delete" }));
     expect(api.count(`DELETE /assistant/documents/${DOC}`)).toBe(0);
     const buttons = alert.mock.calls[0]![2]!;
-    await fireEvent.press(screen.getByText("Your documents")); // unrelated press changes nothing
+    await fireEvent.press(screen.getByText("Your documents"));
     expect(api.count(`DELETE /assistant/documents/${DOC}`)).toBe(0);
     buttons.find((b) => b.text === "Delete")!.onPress!();
     await waitFor(() => expect(api.count(`DELETE /assistant/documents/${DOC}`)).toBe(1));

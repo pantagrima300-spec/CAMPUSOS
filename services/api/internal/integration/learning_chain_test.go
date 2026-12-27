@@ -28,13 +28,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// TestStudyLoopChain walks the whole loop through the public API, one hop at a time, and asserts what each
-// module hands to the next:
-//
-//	syllabus -> planner topics -> knowledge graph (linked, confirmed) -> planned sessions -> practice answers
-//	-> adaptive estimates + mistakes -> learning profile -> revision suggestion -> back to the planner (as advice only)
-//
-// Every assertion names its link, so removing any hop fails with a message that says which one broke.
 func TestStudyLoopChain(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -107,7 +100,6 @@ func TestStudyLoopChain(t *testing.T) {
 		return nil, rep
 	}
 
-	// Link 1: the syllabus becomes planner topics.
 	sub := str(call(201, "POST", "/academics/subjects", tokA, map[string]any{"name": "Programming in C", "semester": 2}), "id")
 	syllabus := "Pointers\nArrays\nRecursion"
 	if r := call(201, "POST", "/planner/subjects/"+sub+"/import", tokA, map[string]any{"text": syllabus}); r["created"] != 3.0 {
@@ -121,7 +113,6 @@ func TestStudyLoopChain(t *testing.T) {
 		t.Fatalf("link syllabus -> planner topics: topics are %v", topicID)
 	}
 
-	// Link 2: the same syllabus in the knowledge graph attaches each node to its planner topic; the student confirms them.
 	if r := call(201, "POST", "/knowledge/import", tokA, map[string]any{"subject_id": sub, "text": syllabus}); r["linked_topics"] != 3.0 {
 		t.Fatalf("link planner topics -> graph: import should link all 3 nodes to topics: %v", r)
 	}
@@ -137,12 +128,10 @@ func TestStudyLoopChain(t *testing.T) {
 		t.Fatalf("link planner topics -> graph: nodes are %v", nodeID)
 	}
 
-	// Nothing has been practised yet: the profile and the suggestions are honestly empty.
 	if s, rep := suggestionFor(tokA, topicID["Pointers"]); s != nil || rep["considered"] != 0.0 {
 		t.Fatalf("a new student must get no suggestions: %v", rep)
 	}
 
-	// Link 3: the planner schedules sessions for those topics (next Monday and Tuesday).
 	call(200, "PUT", "/planner/settings", tokA, map[string]any{"max_minutes_per_day": 240, "session_minutes": 50, "break_minutes": 10,
 		"windows": []any{map[string]any{"day_of_week": 1, "start_time": "08:00", "end_time": "12:00"}, map[string]any{"day_of_week": 2, "start_time": "08:00", "end_time": "12:00"}}})
 	today := time.Now()
@@ -162,7 +151,6 @@ func TestStudyLoopChain(t *testing.T) {
 	}
 	planned := sessionRows()
 
-	// Link 4: practice. Six wrong answers on Pointers, four right on Recursion, all through the real endpoints.
 	mk := func(prompt, node string) string {
 		id := str(call(201, "POST", "/practice/questions", tokA, map[string]any{"subject_id": sub, "kind": "short", "prompt": prompt, "model_answer": "m", "difficulty": 2}), "id")
 		call(201, "POST", "/knowledge/nodes/"+node+"/links", tokA, map[string]any{"question_id": id})
@@ -184,7 +172,6 @@ func TestStudyLoopChain(t *testing.T) {
 		call(201, "POST", "/practice/sessions/"+sess+"/answers", tokA, map[string]any{"question_id": x.id, "self_correct": x.correct, "seconds": 5})
 	}
 
-	// Link 5: the adaptive engine now holds an estimate for each linked topic.
 	var pointers map[string]any
 	for _, e := range objs(call(200, "GET", "/adaptive/topics?subject_id="+sub, tokA, nil), "items") {
 		if str(e, "node_id") == nodeID["Pointers"] {
@@ -195,7 +182,6 @@ func TestStudyLoopChain(t *testing.T) {
 		t.Fatalf("link practice -> adaptive estimates: Pointers should have an estimate under 50, got %v", pointers)
 	}
 
-	// Link 6: the learning profile reflects both the estimate and the mistakes.
 	prof := call(200, "GET", "/learning/profile", tokA, nil)
 	seen := false
 	for _, m := range objs(prof, "mastery") {
@@ -210,11 +196,10 @@ func TestStudyLoopChain(t *testing.T) {
 		t.Fatalf("link practice -> diagnosis -> profile: wrong_answers = %v, want 6", w)
 	}
 
-	// Link 7: back to the planner. Pointers is weak, but a session is already planned, so it is not suggested again.
 	if s, rep := suggestionFor(tokA, topicID["Pointers"]); s != nil || rep["already_planned"] != 1.0 {
 		t.Fatalf("link profile -> revision: a topic with a planned session must not be suggested: %v", rep)
 	}
-	// Once those sessions are skipped, the weak topic is suggested, with its reason and evidence. Recursion (4/4) is not.
+
 	for _, id := range pointerSessions {
 		call(200, "PATCH", "/planner/sessions/"+id+"/status", tokA, map[string]any{"status": "skipped"})
 	}
@@ -229,12 +214,10 @@ func TestStudyLoopChain(t *testing.T) {
 		t.Fatalf("a topic answered 4/4 must not be suggested: %v", r)
 	}
 
-	// Suggestions are advice only: reading them changed no study session.
 	if got := sessionRows(); got != planned {
 		t.Fatalf("revision suggestions must never write to the plan: %d sessions before, %d after", planned, got)
 	}
 
-	// Another student sees none of this, and unauthenticated calls are refused.
 	if o, rep := suggestionFor(tokB, topicID["Pointers"]); o != nil || len(objs(rep, "items")) != 0 {
 		t.Fatalf("student B must not see A's suggestions: %v", rep)
 	}

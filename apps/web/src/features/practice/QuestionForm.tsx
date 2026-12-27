@@ -28,7 +28,6 @@ function TextArea({ label, value, onChange, error, rows = 3 }: { label: string; 
   );
 }
 
-/** Add or edit a question. The correct answer is a field on the form: this is the student's own bank. */
 export function QuestionForm({ subjects, existing, onDone }: { subjects: Subject[]; existing?: Question | undefined; onDone: () => void }) {
   const qc = useQueryClient();
   const topics = useQuery({ queryKey: ["planner", "topics"], queryFn: ({ signal }) => listTopics(signal) });

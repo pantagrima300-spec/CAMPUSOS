@@ -5,19 +5,17 @@ import (
 	"time"
 )
 
-// Answer is one past attempt at a question, oldest first in a history.
 type Answer struct {
 	Correct bool
-	Conf    *int // 1-3, optional
+	Conf    *int
 	At      time.Time
 }
 
-// Review is where a question stands in its spaced-repetition schedule.
 type Review struct {
-	Reps         int       // consecutive correct answers since the last miss
-	IntervalDays int       // days to leave it after the last answer
-	Ease         float64   // multiplier that grows for easy questions and shrinks for hard ones
-	Due          time.Time // last answer + interval
+	Reps         int
+	IntervalDays int
+	Ease         float64
+	Due          time.Time
 }
 
 const (
@@ -25,8 +23,6 @@ const (
 	minEase   = 1.3
 )
 
-// quality maps an answer to SM-2's 0-5 scale. A wrong answer is 1 (2 if it was a guess, since the miss was
-// less of a surprise); a right answer is 3 if it was a guess, 4 by default, 5 if the student was very sure.
 func quality(a Answer) int {
 	c := 0
 	if a.Conf != nil {
@@ -47,11 +43,6 @@ func quality(a Answer) int {
 	return 4
 }
 
-// Schedule folds a history into a review state. It is the SuperMemo SM-2 update with two changes of ours:
-// the first intervals depend on how sure the student was (1, 2 or 4 days), and the second is 6 days.
-// A miss resets the run and the interval to 1 day. It is a stateless function of the history, so the same
-// attempts always give the same schedule. SM-2's constants are a published convention, not fitted to
-// this student; treat the intervals as a sensible default rather than an optimum.
 func Schedule(h []Answer) (Review, bool) {
 	if len(h) == 0 {
 		return Review{}, false
@@ -79,31 +70,23 @@ func Schedule(h []Answer) (Review, bool) {
 	return r, true
 }
 
-// ---- topic estimates ----
-
-// HalfLifeDays is how fast old answers count for less in a topic estimate. A convention, not a fitted value.
 const HalfLifeDays = 30.0
 
 type TopicEstimate struct {
 	NodeID          string  `json:"node_id"`
 	Title           string  `json:"title"`
-	Attempts        int     `json:"attempts"` // raw count of answers
+	Attempts        int     `json:"attempts"`
 	EffectiveN      float64 `json:"effective_n"`
-	Enough          bool    `json:"enough_evidence"` // EffectiveN >= MinEvidence
-	Estimate        *int    `json:"estimate"`        // whole percent; nil unless Enough
+	Enough          bool    `json:"enough_evidence"`
+	Estimate        *int    `json:"estimate"`
 	Low             *int    `json:"low"`
 	High            *int    `json:"high"`
-	ConfidentErrors int     `json:"confident_errors"` // wrong while very sure
-	GuessedRight    int     `json:"guessed_right"`    // right while guessing
+	ConfidentErrors int     `json:"confident_errors"`
+	GuessedRight    int     `json:"guessed_right"`
 	Questions       int     `json:"questions"`
-	DueNow          int     `json:"due_now"` // linked questions whose review date has passed
+	DueNow          int     `json:"due_now"`
 }
 
-// Estimates summarises the student's answers to the questions linked to each confirmed topic as a
-// recency-weighted Beta(1+right, 1+wrong) posterior: its mean and an approximate 95% interval. Each answer
-// counts 0.5^(age/HalfLifeDays). The interval is a normal approximation and shows how little a handful of
-// answers can say; it is an estimate of the student's own recent performance on their own questions, not a
-// measure of knowledge or of an exam outcome.
 func Estimates(s Snapshot, now time.Time) []TopicEstimate {
 	type acc struct {
 		right, wrong float64
@@ -147,7 +130,7 @@ func Estimates(s Snapshot, now time.Time) []TopicEstimate {
 		if n, ok := s.Nodes[id]; ok {
 			t.Title = n.Title
 		}
-		if t.EffectiveN >= MinEvidence { // compared after rounding, so three answers given seconds ago count as three
+		if t.EffectiveN >= MinEvidence {
 			mean, lo, hi := posterior(a.right, a.wrong)
 			pct := func(v float64) *int { r := int(math.Round(v * 100)); return &r }
 			t.Enough, t.Estimate, t.Low, t.High = true, pct(mean), pct(lo), pct(hi)
@@ -158,11 +141,6 @@ func Estimates(s Snapshot, now time.Time) []TopicEstimate {
 	return out
 }
 
-// posterior returns the mean of Beta(1+right, 1+wrong) and an approximate 95% interval (normal
-// approximation of that posterior, clamped to 0-1). The simulated coverage check (sim.go) measures how often
-// it contains the true rate: 88% to 100% in cells with 3 to 10 answers, about 93% to 98% at 30 answers and 94% to 95% at 100. A
-// Wilson interval was tried as a replacement and was not clearly better (its worst small-sample cell was
-// lower), so the original was kept and the shortfall is documented in docs/adaptive-evaluation.md.
 func posterior(right, wrong float64) (mean, lo, hi float64) {
 	al, be := 1+right, 1+wrong
 	mean = al / (al + be)

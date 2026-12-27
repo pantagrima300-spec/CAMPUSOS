@@ -15,7 +15,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/practice"
 )
 
-// Sessions starts a practice session on a fixed list of questions (implemented by the practice store).
 type Sessions interface {
 	CreateSessionFromQuestions(ctx context.Context, uid string, ids []string, label string) (string, error)
 }
@@ -94,7 +93,6 @@ type sessionInput struct {
 	Limit     int    `json:"limit"`
 }
 
-// session starts a practice session from the current recommendations, in recommended order.
 func (h *Handler) session(w http.ResponseWriter, r *http.Request, uid string) {
 	var in sessionInput
 	if err := httpx.DecodeJSON(w, r, &in); err != nil {
@@ -134,7 +132,6 @@ func (h *Handler) session(w http.ResponseWriter, r *http.Request, uid string) {
 	httpx.WriteJSON(w, http.StatusCreated, map[string]any{"session_id": sid, "recommendations": res})
 }
 
-// EstimateStatement is shown with every topic estimate.
 const EstimateStatement = "Estimated from your own recent answers to the questions you linked to each topic, with older answers counting for less. " +
 	"The range shows how uncertain that is. It is not a measure of what you know and says nothing about an exam."
 

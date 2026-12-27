@@ -8,7 +8,6 @@ import (
 
 var MaxLinksPerNode = 100
 
-// Link kinds shown to the client. The relation is derived, not stored: see migration 0013.
 const (
 	RelExplainedBy = "EXPLAINED_BY"
 	RelPractisedBy = "PRACTISED_BY"
@@ -51,12 +50,11 @@ type Links struct {
 	Questions []LinkedQuestion `json:"questions"`
 }
 
-// Suggestion is a lexical match the student may attach. It is computed on request and never stored.
 type Suggestion struct {
-	Kind    string   `json:"kind"` // document | question
+	Kind    string   `json:"kind"`
 	ID      string   `json:"id"`
 	Title   string   `json:"title"`
-	Matched []string `json:"matched"` // the words of the node's title found in the item
+	Matched []string `json:"matched"`
 }
 
 var stopwords = map[string]bool{"the": true, "and": true, "for": true, "with": true, "from": true, "into": true, "using": true, "its": true, "are": true, "that": true, "this": true, "introduction": true, "basics": true, "overview": true}
@@ -74,10 +72,6 @@ func tokens(s string) []string {
 	return out
 }
 
-// MatchTitle reports which significant words of title appear as whole words in text. It is a plain word
-// match, not a semantic one: it finds "stack" in "implement a stack with two queues" and nothing cleverer.
-// An item matches when it has the whole title as a phrase, or at least half of the title's words (and at
-// least one).
 func MatchTitle(title, text string) (matched []string, ok bool) {
 	want := tokens(title)
 	if len(want) == 0 {
@@ -96,8 +90,6 @@ func MatchTitle(title, text string) (matched []string, ok bool) {
 	return matched, phrase || (len(matched) >= 1 && len(matched)*2 >= len(want))
 }
 
-// ---- recommendations ----
-
 type NodeCoverage struct {
 	Node        Node    `json:"node"`
 	Documents   int     `json:"documents"`
@@ -107,7 +99,7 @@ type NodeCoverage struct {
 
 type Rec struct {
 	ID     string  `json:"id"`
-	Kind   string  `json:"kind"` // prerequisite_gap | no_practice | no_material
+	Kind   string  `json:"kind"`
 	NodeID string  `json:"node_id"`
 	Score  float64 `json:"score"`
 	Title  string  `json:"title"`
@@ -121,9 +113,6 @@ type RecReport struct {
 
 const maxRecs = 8
 
-// Recommend turns the gap report and per-node coverage into a short, ordered list. It is deterministic
-// and every item carries its reason. Only confirmed nodes appear in coverage, so nothing here rests on an
-// unreviewed machine suggestion.
 func Recommend(gaps []Gap, cov []NodeCoverage) RecReport {
 	best := map[string]Rec{}
 	put := func(r Rec) {

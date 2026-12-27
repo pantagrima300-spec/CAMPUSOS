@@ -21,9 +21,6 @@ const (
 
 var CodingCategories = []string{CodeSyntax, CodeRuntime, CodeComplexity, CodeFormat, CodeEdge, CodeLogic, CodeUnclear}
 
-// TestResult is one judged test. Tests are the student's own (there is no hidden-test flag in this
-// product), which is why level-3 hints may show them. If hidden tests are ever added, level 3 must be
-// restricted to tests the student has already seen.
 type TestResult struct {
 	Position int
 	Verdict  string
@@ -47,7 +44,7 @@ type CodeFacts struct {
 	Total       int
 	TimeLimitMS int
 	Tests       []TestResult
-	Prior       []Prior // earlier judged submissions of the same problem, oldest first
+	Prior       []Prior
 }
 
 type CodeHint struct {
@@ -89,7 +86,6 @@ var (
 	syntaxSet = map[string]bool{"SyntaxError": true, "IndentationError": true, "TabError": true}
 )
 
-// ErrorInfo is what can be read from a failing program's error text.
 type ErrorInfo struct {
 	Name    string
 	Message string
@@ -113,7 +109,7 @@ func ParseError(lang, stderr string) ErrorInfo {
 		lm = jsLineRe.FindAllStringSubmatch(stderr, -1)
 	}
 	if len(lm) > 0 {
-		// Python lists frames outermost first, so the last is where it failed; Node's header names the failing line first.
+
 		pick := lm[len(lm)-1]
 		if lang != "python" {
 			pick = lm[0]
@@ -137,8 +133,6 @@ var runtimeMeaning = map[string]string{
 	"EOFError":          "the program read more input than the test provided",
 }
 
-// DiagnoseCode explains a judged submission. It returns nil for accepted, plain "run" and internal-error
-// outcomes (the last is not the student's code).
 func DiagnoseCode(f CodeFacts) *CodeDiagnosis {
 	switch f.Verdict {
 	case "accepted", "ran", "internal_error", "":
@@ -197,7 +191,7 @@ func DiagnoseCode(f CodeFacts) *CodeDiagnosis {
 		hs = wrongAnswer(f, failing)
 	}
 	d := &CodeDiagnosis{Hypotheses: []CodeHypothesis{}, Limits: codeLimits, Version: EngineVersion, Failing: viewOf(failing, f.Verdict)}
-	// Strength first, then the order in which the rules were added.
+
 	for _, h := range hs {
 		d.Hypotheses = append(d.Hypotheses, h)
 	}
@@ -207,7 +201,7 @@ func DiagnoseCode(f CodeFacts) *CodeDiagnosis {
 	} else {
 		d.Primary, d.Label = d.Hypotheses[0].Category, d.Hypotheses[0].Label
 	}
-	// Repeated identical outcomes and progress, for context only.
+
 	if n := repeats(f); n >= 1 {
 		if len(d.Hypotheses) > 0 {
 			d.Hypotheses[0].Evidence = append(d.Hypotheses[0].Evidence, fmt.Sprintf("This is the %s attempt in a row with the same outcome.", ordinal(n+1)))
@@ -242,7 +236,6 @@ func ordinal(n int) string {
 	return strconv.Itoa(n) + "th"
 }
 
-// repeats counts the most recent earlier submissions with the same verdict, consecutively.
 func repeats(f CodeFacts) int {
 	n := 0
 	for i := len(f.Prior) - 1; i >= 0 && f.Prior[i].Verdict == f.Verdict; i-- {
@@ -300,7 +293,6 @@ func wrongAnswer(f CodeFacts, failing *TestResult) []CodeHypothesis {
 	return hs
 }
 
-// formatOnly: equal after collapsing whitespace, equal ignoring letter case, or equal as numbers token by token.
 func formatOnly(actual, expected string) bool {
 	if strings.TrimSpace(actual) == "" {
 		return false
@@ -329,8 +321,6 @@ func formatOnly(actual, expected string) bool {
 	return true
 }
 
-// edgeShaped: the failing test has an empty input, a single value, a zero or negative number the passing
-// tests do not have, or is smaller than every passing test.
 func edgeShaped(tests []TestResult, failing *TestResult) (bool, string) {
 	toks := strings.Fields(failing.Input)
 	if len(toks) == 0 {

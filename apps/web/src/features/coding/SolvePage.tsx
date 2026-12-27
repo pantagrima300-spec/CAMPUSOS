@@ -9,7 +9,6 @@ import { SubmissionResult } from "./shared";
 
 const LEVEL = ["", "Easy", "Medium", "Hard"];
 
-/** Poll a queued/running submission until the worker has finished it. */
 function useLive(id: string | null) {
   return useQuery({
     queryKey: keys.submission(id ?? "none"),
@@ -55,12 +54,11 @@ export function SolvePage() {
     },
     onError: (e) => setBanner(e instanceof Error && !("fields" in e) ? e.message : describeError(e).banner),
   });
-  // Refresh the problem's solved/attempt counters once a judged run finishes.
   if (live.data?.status === "done" && live.data.kind === "submit") void qc.invalidateQueries({ queryKey: keys.problems });
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== "Tab" || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
-    e.preventDefault(); // keep focus in the editor and insert two spaces; Escape then Tab leaves it
+    e.preventDefault();
     const t = e.currentTarget;
     const { selectionStart: a, selectionEnd: b } = t;
     setSources((p) => ({ ...p, [language]: source.slice(0, a) + "  " + source.slice(b) }));

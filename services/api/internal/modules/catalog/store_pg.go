@@ -118,7 +118,7 @@ func (s *PGStore) CreateDepartment(ctx context.Context, userID, universityID, na
 		`SELECT id::text, university_id::text, name FROM departments WHERE university_id = $1::uuid AND name = $2`, universityID, name).
 		Scan(&d.ID, &d.UniversityID, &d.Name)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return d, false, ErrNotFound // university does not exist
+		return d, false, ErrNotFound
 	}
 	return d, false, err
 }
@@ -165,7 +165,7 @@ func (s *PGStore) CreateProgramme(ctx context.Context, userID, departmentID, nam
 		   FROM programmes WHERE department_id = $1::uuid AND name = $2`, departmentID, name).
 		Scan(&p.ID, &p.UniversityID, &p.DepartmentID, &p.Name, &got)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return p, false, ErrNotFound // department does not exist
+		return p, false, ErrNotFound
 	}
 	p.DurationTerms = widen(got)
 	return p, false, err

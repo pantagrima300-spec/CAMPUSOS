@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	followupMinAge   = 7 * 24 * time.Hour // a miss must be at least a week old to be judged by what came after
+	followupMinAge   = 7 * 24 * time.Hour
 	MinFollowupTotal = 10
 	MinFollowupCause = 3
 )
@@ -29,10 +29,6 @@ type FollowupReport struct {
 	Note       string        `json:"note"`
 }
 
-// BuildFollowup describes what happened the next time (at least a day later) each question missed at least a
-// week ago was answered. It is observational: it cannot show that any recommendation or practice caused a
-// change, because it does not know what the student practised, and selection, spaced repetition and chance
-// all move the same numbers.
 func BuildFollowup(items []Item, next map[string]bool, now time.Time) FollowupReport {
 	rep := FollowupReport{ByCause: []FollowupRow{}}
 	byCat := map[string]*FollowupRow{}

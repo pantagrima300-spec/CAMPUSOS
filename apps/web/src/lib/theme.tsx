@@ -12,11 +12,10 @@ function readStored(): Theme | null {
     const v = localStorage.getItem(KEY);
     return v === "light" || v === "dark" ? v : null;
   } catch {
-    return null; // storage can be blocked (private mode): fall back to the system setting
+    return null;
   }
 }
 
-/** Pure helper, exported for tests: the theme to use given a saved choice and the system setting. */
 export function resolveTheme(stored: string | null, system: Theme): Theme {
   return stored === "light" || stored === "dark" ? stored : system;
 }
@@ -26,7 +25,6 @@ interface ThemeCtx {
   toggle: () => void;
   setTheme: (t: Theme) => void;
 }
-// Outside a provider (e.g. an isolated component test) the app simply stays light.
 const Ctx = createContext<ThemeCtx>({ theme: "light", toggle: () => {}, setTheme: () => {} });
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -39,7 +37,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#13111c" : "#f8f8fc");
   }, [theme]);
 
-  // Follow the system setting until the student chooses one themselves.
   useEffect(() => {
     if (explicit || !window.matchMedia) return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
@@ -54,7 +51,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(KEY, t);
     } catch {
-      /* choice applies for this visit only */
     }
   }, []);
   const toggle = useCallback(() => setTheme(theme === "dark" ? "light" : "dark"), [theme, setTheme]);

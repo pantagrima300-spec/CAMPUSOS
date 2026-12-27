@@ -22,7 +22,6 @@ export type ExportKind = { format: "json" } | { format: "csv"; table: "results" 
 export const exportPath = (id: string, k: ExportKind) =>
   `/optlab/experiments/${id}/export?format=${k.format}${k.format === "csv" ? `&table=${k.table}` : ""}`;
 
-/** Downloads an export through the authenticated client and hands it to the browser as a file. */
 export async function downloadExport(id: string, k: ExportKind): Promise<void> {
   const blob = await authedDownload(exportPath(id, k));
   const url = URL.createObjectURL(blob);

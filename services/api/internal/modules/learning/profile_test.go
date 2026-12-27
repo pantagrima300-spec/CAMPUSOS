@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-var now = time.Date(2026, 3, 18, 15, 0, 0, 0, time.UTC) // a Wednesday; its Monday is 2026-03-16
+var now = time.Date(2026, 3, 18, 15, 0, 0, 0, time.UTC)
 
 func ip(v int) *int { return &v }
 
@@ -19,7 +19,7 @@ func TestSubjectProgressAndWithholding(t *testing.T) {
 	if *a.PlannerDonePct != 25 || a.TopicsTotal != 4 || *a.AccuracyPct != 75 {
 		t.Fatalf("%+v", a)
 	}
-	// Wilson 95% for 15/20 is about 53%..89%.
+
 	if *a.AccuracyLow != 53 || *a.AccuracyHigh != 89 {
 		t.Fatalf("interval %d..%d", *a.AccuracyLow, *a.AccuracyHigh)
 	}
@@ -33,10 +33,10 @@ func TestSubjectProgressAndWithholding(t *testing.T) {
 
 func TestConsistencyWeeks(t *testing.T) {
 	p := Build(Inputs{Now: now, Answers: map[string]int{
-		"2026-03-16": 4, "2026-03-17": 2, // this week
-		"2026-03-09": 5, // last week (Monday)
-		"2026-01-01": 9, // before the 8-week range: ignored
-		"2026-03-19": 7, // in the future: ignored
+		"2026-03-16": 4, "2026-03-17": 2,
+		"2026-03-09": 5,
+		"2026-01-01": 9,
+		"2026-03-19": 7,
 	}})
 	c := p.Consistency
 	if len(c.Weeks) != 8 || c.Weeks[7].Start != "2026-03-16" || c.Weeks[0].Start != "2026-01-26" {
@@ -48,7 +48,7 @@ func TestConsistencyWeeks(t *testing.T) {
 	if c.ActiveDays != 3 || !c.Sufficient {
 		t.Fatalf("%+v", c)
 	}
-	// Active on 9, 16, 17 March: the gap between the 9th and 16th is 6 whole days.
+
 	if c.LongestGap == nil || *c.LongestGap != 6 {
 		t.Fatalf("gap: %v", c.LongestGap)
 	}
@@ -78,7 +78,7 @@ func TestWorkloadAndCompletion(t *testing.T) {
 	if w.Weeks[7].Done != 180 || w.Weeks[7].Skipped != 30 || w.Weeks[7].Planned != 90 || w.Weeks[6].Done != 45 {
 		t.Fatalf("%+v", w.Weeks)
 	}
-	if w.FinishedCount != 5 || w.CompletionPct == nil || *w.CompletionPct != 80 { // 4 done of 5 finished
+	if w.FinishedCount != 5 || w.CompletionPct == nil || *w.CompletionPct != 80 {
 		t.Fatalf("completion: %+v", w)
 	}
 	few := Build(Inputs{Now: now, Sessions: ss[:2]})

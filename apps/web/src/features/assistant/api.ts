@@ -59,11 +59,6 @@ export const renameConversation = (id: string, title: string): Promise<void> => 
 export const deleteConversation = (id: string): Promise<void> => authedHttp(`${A}/conversations/${id}`, null, { method: "DELETE" });
 export const ask = (id: string, body: AskInput): Promise<AskResult> => authedHttp(`${A}/conversations/${id}/messages`, askResultSchema, { method: "POST", body });
 
-/**
- * Asks and receives the answer as it is written. onDelta gets raw draft text; the returned result is the
- * checked final message (citations verified against the sources), which replaces the draft. Aborting
- * `signal` stops the model call and nothing is saved. Rejects with ApiRequestError on any failure.
- */
 export async function askStream(id: string, body: AskInput, signal: AbortSignal, onDelta: (text: string) => void): Promise<AskResult> {
   let result: AskResult | null = null;
   let failure: ApiRequestError | null = null;

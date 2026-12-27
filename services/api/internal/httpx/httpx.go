@@ -1,4 +1,3 @@
-// Package httpx holds JSON request/response helpers shared by all modules.
 package httpx
 
 import (
@@ -8,17 +7,15 @@ import (
 	"net/http"
 )
 
-// Error is an API error that maps to the shared error envelope.
 type Error struct {
 	Status  int
 	Code    string
 	Message string
-	Fields  map[string]string // optional per-field validation messages
+	Fields  map[string]string
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
 
-// Common constructors.
 func BadRequest(msg string) *Error   { return &Error{Status: 400, Code: "bad_request", Message: msg} }
 func Unauthorized(msg string) *Error { return &Error{Status: 401, Code: "unauthorized", Message: msg} }
 func Forbidden(msg string) *Error    { return &Error{Status: 403, Code: "forbidden", Message: msg} }
@@ -30,15 +27,12 @@ func Validation(fields map[string]string) *Error {
 	return &Error{Status: 422, Code: "validation_failed", Message: "some fields are invalid", Fields: fields}
 }
 
-// WriteJSON writes v with the given status.
 func WriteJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// WriteError writes err in the shared envelope. Unknown errors become a generic
-// 500 so internal details are never exposed to clients.
 func WriteError(w http.ResponseWriter, err error) {
 	var he *Error
 	if !errors.As(err, &he) {
@@ -51,7 +45,6 @@ func WriteError(w http.ResponseWriter, err error) {
 	WriteJSON(w, he.Status, map[string]any{"error": body})
 }
 
-// DecodeJSON reads one JSON object (max 1 MiB, no unknown fields) into dst.
 func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	dec := json.NewDecoder(r.Body)

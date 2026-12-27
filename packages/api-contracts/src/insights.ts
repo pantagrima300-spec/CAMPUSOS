@@ -1,10 +1,5 @@
 import { z } from "zod";
 
-/**
- * Insights contracts (Phase 8). Everything is computed on the server from what the student entered
- * (practice attempts, planner, exams, coding submissions). Levels need at least MIN_ATTEMPTS answers;
- * below that the API reports "not_enough_data" instead of guessing.
- */
 
 export const MIN_ATTEMPTS = 5;
 export const LEVELS = ["not_enough_data", "weak", "developing", "strong"] as const;
@@ -96,17 +91,14 @@ export type InsightsStatus = z.infer<typeof insightsStatusSchema>;
 export const explanationSchema = z.object({ text: z.string(), model: z.string(), generated_at: z.string(), notice: z.string() });
 export type Explanation = z.infer<typeof explanationSchema>;
 
-/** "72%" from 0.7234; "n/a" when there is no data. */
 export function formatAccuracy(v: number | null | undefined): string {
   return v === null || v === undefined ? "n/a" : `${Math.round(v * 100)}%`;
 }
 
-/** "62-81%": the 95% range the true accuracy plausibly lies in; empty when unknown. */
 export function formatRange(low: number | null, high: number | null): string {
   return low === null || high === null ? "" : `${Math.round(low * 100)}–${Math.round(high * 100)}%`;
 }
 
-/** One sentence under a skill: counts and range, so a small sample never looks certain. */
 export function describeSkill(s: Pick<Skill, "attempts" | "correct" | "accuracy" | "low" | "high" | "level">): string {
   if (s.attempts === 0) return "No attempts yet";
   const base = `${s.correct} of ${s.attempts} right (${formatAccuracy(s.accuracy)})`;
@@ -114,7 +106,6 @@ export function describeSkill(s: Pick<Skill, "attempts" | "correct" | "accuracy"
   return `${base}, likely ${formatRange(s.low, s.high)}`;
 }
 
-/** Practice-session filters for an action, as the PracticeLab "start" form expects them. */
 export function practiceFilters(a: Pick<Action, "subject_id" | "unit" | "topic_id">): { subject_id?: string; topic_id?: string; unit?: string } {
   return { ...(a.subject_id ? { subject_id: a.subject_id } : {}), ...(a.topic_id ? { topic_id: a.topic_id } : {}), ...(a.unit ? { unit: a.unit } : {}) };
 }

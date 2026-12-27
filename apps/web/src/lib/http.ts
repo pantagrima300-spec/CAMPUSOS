@@ -1,7 +1,6 @@
 import { API_PREFIX, apiErrorSchema } from "@campusos/api-contracts";
 import type { ZodType } from "zod";
 
-/** Base URL of the API. Empty means same-origin (Vite proxies /api in dev). */
 const BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? "";
 
 export class ApiRequestError extends Error {
@@ -23,14 +22,8 @@ export interface HttpOptions {
   signal?: AbortSignal;
 }
 
-/**
- * Sends a request and validates a successful JSON body against `schema`.
- * Non-2xx responses become ApiRequestError using the shared error envelope.
- * `X-Client: web` makes the API keep the refresh token in an HttpOnly cookie.
- */
 export async function http<T>(path: string, schema: ZodType<T> | null, opts: HttpOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", "X-Client": "web" };
-  // FormData sets its own multipart boundary header; everything else is JSON.
   const isForm = typeof FormData !== "undefined" && opts.body instanceof FormData;
   if (opts.body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;
@@ -68,7 +61,6 @@ async function toError(res: Response): Promise<ApiRequestError> {
   return new ApiRequestError("Something went wrong. Please try again.", res.status, "unknown");
 }
 
-/** Fetches a file (e.g. an export). Non-2xx responses become ApiRequestError like every other call. */
 export async function httpBlob(path: string, token: string | null): Promise<Blob> {
   let res: Response;
   try {
@@ -88,11 +80,6 @@ export interface SseEvent {
   data: unknown;
 }
 
-/**
- * POSTs JSON and reads a text/event-stream reply, calling onEvent for each event as it arrives.
- * A non-2xx reply (validation, quota, auth) is an ordinary JSON error and becomes ApiRequestError before any
- * event is read. Resolves when the stream ends; aborting `signal` rejects with an AbortError.
- */
 export async function httpStream(path: string, body: unknown, opts: { token?: string | null; signal?: AbortSignal }, onEvent: (e: SseEvent) => void): Promise<void> {
   const headers: Record<string, string> = { Accept: "text/event-stream", "Content-Type": "application/json", "X-Client": "web" };
   if (opts.token) headers.Authorization = `Bearer ${opts.token}`;

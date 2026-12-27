@@ -155,7 +155,7 @@ describe("PracticeLab", () => {
     await user.click(screen.getByRole("button", { name: "Next question" }));
 
     expect(await screen.findByText("Question 3 of 3")).toBeInTheDocument();
-    expect(screen.queryByText(/Model answer/)).not.toBeInTheDocument(); // hidden until asked for
+    expect(screen.queryByText(/Model answer/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show model answer" }));
     expect(await screen.findByText("Circular wait")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "I got it right" }));

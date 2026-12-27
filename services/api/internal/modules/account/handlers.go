@@ -13,7 +13,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/auth"
 )
 
-// SchemaVersion is bumped whenever the export layout changes in a way a reader must notice.
 const SchemaVersion = 1
 
 const exportNote = "Your own study data as stored by CampusOS, one list per table. Left out: your password hash and sign-in tokens, " +
@@ -40,7 +39,6 @@ func NewHandler(s Store, a audit.Func) *Handler {
 	return &Handler{store: s, verify: auth.VerifyPassword, audit: a, now: time.Now}
 }
 
-// Mount adds the account routes under /me. strict is the tighter rate limiter used for password checks.
 func (h *Handler) Mount(strict func(http.Handler) http.Handler) func(chi.Router) {
 	return func(r chi.Router) {
 		r.With(strict).Delete("/", h.delete)
@@ -109,8 +107,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 	now := h.now()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="campusos-export-`+now.UTC().Format("2006-01-02")+`.json"`)
-	// Written as it is read, so the status is already sent if something fails midway. The document is then
-	// not valid JSON, which any reader notices; a silently truncated but valid export is the worse outcome.
+
 	if err := h.store.Export(r.Context(), uid, now, w); err != nil {
 		if errors.Is(err, ErrNotFound) {
 			httpx.WriteError(w, httpx.Unauthorized("authentication required"))

@@ -19,7 +19,6 @@ import { getRoom, getTicket, listBlocks, listMessages, listResources, listTasks 
 
 const msgOf = (e: unknown) => (e instanceof ApiRequestError ? e.message : "Something went wrong. Please try again.");
 
-/** All of a room's data plus its live connection. Writes happen elsewhere, through REST. */
 export function useRoom(id: string, onGone: () => void) {
   const [detail, setDetail] = useState<RoomDetail | null>(null);
   const [messages, setMessages] = useState<RoomMessage[]>([]);
@@ -58,7 +57,7 @@ export function useRoom(id: string, onGone: () => void) {
   }, [id]);
   const loadTasks = useCallback(async () => { try { const r = await listTasks(id); if (alive.current) setTasks(r.items); } catch (e) { if (alive.current) setError(msgOf(e)); } }, [id]);
   const loadResources = useCallback(async () => { try { const r = await listResources(id); if (alive.current) setResources(r.items); } catch (e) { if (alive.current) setError(msgOf(e)); } }, [id]);
-  const loadBlocks = useCallback(async () => { try { const r = await listBlocks(); if (alive.current) setBlocked(r.items); } catch { /* optional */ } }, []);
+  const loadBlocks = useCallback(async () => { try { const r = await listBlocks(); if (alive.current) setBlocked(r.items); } catch { } }, []);
   const loadOlder = useCallback(async () => {
     const first = messages[0]?.seq;
     try {
@@ -114,8 +113,6 @@ export function useRoom(id: string, onGone: () => void) {
     connRef.current = conn;
     conn.start();
     return () => { conn.stop(); connRef.current = null; };
-    // startSeq is only the starting point; later events advance the connection itself
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, ready]);
 
   return { detail, messages, hasMore, tasks, resources, blocked, error, setError, status, setMessages, loadDetail, loadMessages, loadTasks, loadResources, loadBlocks, loadOlder };

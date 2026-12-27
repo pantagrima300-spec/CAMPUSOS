@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { messageSchema, timerSchema, type RoomMessage, type Timer } from "./rooms";
 
-/** One frame from the room socket. `seq` 0 means "not part of the log" (ready, presence, resync). */
 export const roomEventSchema = z.object({
   seq: z.number().default(0),
   type: z.string(),
@@ -12,7 +11,6 @@ export type RoomEvent = z.infer<typeof roomEventSchema>;
 
 export type ConnectionStatus = "connecting" | "live" | "reconnecting" | "closed";
 
-/** The slice of the browser/React Native WebSocket API the connection needs. */
 export interface SocketLike {
   onopen: ((ev: unknown) => void) | null;
   onmessage: ((ev: { data: unknown }) => void) | null;
@@ -22,35 +20,24 @@ export interface SocketLike {
 }
 
 export interface RoomConnectionOptions {
-  /** POST /rooms/{id}/ticket, returning the one-time ticket. */
   getTicket: () => Promise<string>;
-  /** Builds the ws:// or wss:// URL for a ticket and the last sequence number seen. */
   urlFor: (ticket: string, after: number) => string;
   createSocket: (url: string) => SocketLike;
-  /** Last sequence the caller already has (from the room's last_seq or loaded state). */
   initialSeq: number;
   onEvent: (e: RoomEvent) => void;
-  /** The server could not replay everything missed: reload messages, tasks, members and timer. */
   onResync: () => void;
   onStatus: (s: ConnectionStatus) => void;
-  /** Close codes that must not be retried, e.g. removed from the room. */
   onRejected?: () => void;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (h: unknown) => void;
   random?: () => number;
 }
 
-/** Timer functions without depending on DOM or Node typings. */
 const timers = {
   set: (fn: () => void, ms: number): unknown => (globalThis as unknown as { setTimeout: (f: () => void, m: number) => unknown }).setTimeout(fn, ms),
   clear: (h: unknown): void => (globalThis as unknown as { clearTimeout: (h: unknown) => void }).clearTimeout(h),
 };
 
-/**
- * Keeps one room socket alive: gets a ticket, connects with ?after=lastSeq, ignores events it
- * has already seen, and reconnects with capped exponential backoff and jitter. Removed or
- * left rooms (policy-violation close) stop the loop instead of hammering the server.
- */
 export class RoomConnection {
   private seq: number;
   private sock: SocketLike | null = null;
@@ -106,7 +93,7 @@ export class RoomConnection {
       try {
         ev = roomEventSchema.parse(JSON.parse(String(m.data)));
       } catch {
-        return; // ignore frames we do not understand
+        return;
       }
       if (ev.type === "ready") {
         this.attempt = 0;
@@ -117,7 +104,7 @@ export class RoomConnection {
         return;
       }
       if (ev.seq > 0) {
-        if (ev.seq <= this.seq) return; // duplicate from replay overlap
+        if (ev.seq <= this.seq) return;
         this.seq = ev.seq;
       }
       this.o.onEvent(ev);
@@ -126,7 +113,6 @@ export class RoomConnection {
       if (gen !== this.gen || this.stopped) return;
       this.sock = null;
       if (c.code === 1008) {
-        // policy violation: removed, left or closed to us. Do not retry.
         this.stopped = true;
         this.o.onStatus("closed");
         this.o.onRejected?.();
@@ -135,11 +121,9 @@ export class RoomConnection {
       this.retry();
     };
     sock.onerror = () => {
-      /* onclose follows */
     };
   }
 
-  /** After a resync the caller reloads everything and tells us the new baseline. */
   rebase(seq: number): void {
     this.seq = Math.max(this.seq, seq);
   }
@@ -157,7 +141,6 @@ function isForbidden(e: unknown): boolean {
   return s === 403 || s === 404;
 }
 
-// ---- typed views of the events that carry data ----
 
 export function asMessage(e: RoomEvent): RoomMessage | null {
   const r = messageSchema.safeParse(e.payload);
@@ -172,7 +155,6 @@ export function asTimer(e: RoomEvent): Timer | null {
   return e.type === "timer.updated" && r.success ? r.data : null;
 }
 
-/** Converts an API base URL (http/https, may include a path) into the room socket URL. */
 export function roomSocketUrl(apiBase: string, roomId: string, ticket: string, after: number): string {
   const base = apiBase.replace(/^http/, "ws").replace(/\/+$/, "");
   return `${base}/api/v1/rooms/${roomId}/events?ticket=${encodeURIComponent(ticket)}&after=${after}`;

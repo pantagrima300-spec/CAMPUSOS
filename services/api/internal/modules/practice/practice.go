@@ -1,6 +1,3 @@
-// Package practice is the PracticeLab foundation: a student's own question bank, practice
-// sessions and graded attempts. The platform ships no questions and never presents anything here
-// as official; PYQ labels are whatever the student typed.
 package practice
 
 import (
@@ -39,13 +36,9 @@ var (
 	maxSecondsPerItem = 7200
 )
 
-// SelfGraded reports whether the student, not the server, judges the answer. The model answer is
-// shown and they say whether they got it right: an honour-system judgement, not a grade.
 func SelfGraded(kind string) bool {
 	return kind == "short" || kind == "long" || kind == "conceptual" || kind == "interview"
 }
-
-// ---- types ----
 
 type Option struct {
 	ID        string `json:"id"`
@@ -108,10 +101,9 @@ type QuestionInput struct {
 	Options          []OptionInput `json:"options"`
 }
 
-// QuestionFilter narrows the bank (list) or the pool a session draws from.
 type QuestionFilter struct {
 	SubjectID  string
-	TopicID    string // planner topic the question is linked to
+	TopicID    string
 	Unit       string
 	Kind       string
 	Difficulty int
@@ -120,8 +112,8 @@ type QuestionFilter struct {
 	Tag        string
 	Bookmarked bool
 	Query      string
-	Collection string // a personal collection id
-	// NeedsRevision keeps only questions whose most recent attempt was wrong.
+	Collection string
+
 	NeedsRevision bool
 }
 
@@ -136,12 +128,12 @@ type SessionInput struct {
 	Tag        string `json:"tag"`
 	Bookmarked bool   `json:"bookmarked"`
 	Collection string `json:"collection_id"`
-	// NeedsRevision draws only from questions you last got wrong.
+
 	NeedsRevision bool `json:"needs_revision"`
-	// TimeLimitMinutes makes a timed session (0 = untimed). The server clock decides the deadline.
+
 	TimeLimitMinutes int    `json:"time_limit_minutes"`
 	Count            int    `json:"count"`
-	Order            string `json:"order"` // "random" (default) or "needs_work"
+	Order            string `json:"order"`
 }
 
 type AnswerInput struct {
@@ -150,11 +142,10 @@ type AnswerInput struct {
 	NumericResponse  *float64 `json:"numeric_response"`
 	SelfCorrect      *bool    `json:"self_correct"`
 	Seconds          *int     `json:"seconds"`
-	// Confidence is the student's own rating before seeing the result: 1 guessing, 2 fairly sure, 3 very sure.
+
 	Confidence *int `json:"confidence"`
 }
 
-// Attempt is a graded answer as stored.
 type Attempt struct {
 	SelectedOptionID *string  `json:"selected_option_id"`
 	NumericResponse  *float64 `json:"numeric_response"`
@@ -164,7 +155,6 @@ type Attempt struct {
 	Confidence       *int     `json:"confidence"`
 }
 
-// Result is what a student sees after answering: their attempt plus the answer and explanation.
 type Result struct {
 	Attempt
 	CorrectOptionID  *string  `json:"correct_option_id"`
@@ -179,7 +169,6 @@ type PublicOption struct {
 	Body string `json:"body"`
 }
 
-// SessionQuestion hides every answer field until the question has been answered.
 type SessionQuestion struct {
 	ID               string         `json:"id"`
 	Position         int            `json:"position"`
@@ -195,17 +184,17 @@ type SessionQuestion struct {
 	Tags             []string       `json:"tags"`
 	Marks            *int           `json:"marks"`
 	EstimatedMinutes *int           `json:"estimated_minutes"`
-	HintCount        int            `json:"hint_count"` // the hints themselves are fetched one at a time
+	HintCount        int            `json:"hint_count"`
 	Options          []PublicOption `json:"options"`
 	Bookmarked       bool           `json:"bookmarked"`
-	Result           *Result        `json:"result"` // null until answered
+	Result           *Result        `json:"result"`
 }
 
 type Summary struct {
 	Total    int `json:"total"`
 	Answered int `json:"answered"`
 	Correct  int `json:"correct"`
-	Seconds  int `json:"seconds"` // sum of the client-reported times
+	Seconds  int `json:"seconds"`
 }
 
 type SessionView struct {
@@ -216,8 +205,7 @@ type SessionView struct {
 	Filters     SessionInput      `json:"filters"`
 	Questions   []SessionQuestion `json:"questions"`
 	Summary     Summary           `json:"summary"`
-	// Timed sessions: the limit, the server-decided deadline and the server clock now, so a client can
-	// show a countdown without trusting its own clock.
+
 	TimeLimitSeconds *int       `json:"time_limit_seconds"`
 	Deadline         *time.Time `json:"deadline"`
 	ServerTime       time.Time  `json:"server_time"`
@@ -234,8 +222,6 @@ type SessionListItem struct {
 	TimeLimitSeconds *int         `json:"time_limit_seconds"`
 }
 
-// SessionItem is the store's full view of one session question: the question with its answers,
-// plus the attempt if there is one. Handlers decide what the client may see.
 type SessionItem struct {
 	Position int
 	Question Question
@@ -249,14 +235,12 @@ type SessionData struct {
 	CompletedAt *time.Time
 	Filters     SessionInput
 	Items       []SessionItem
-	// TimeLimitSeconds is set for a timed session; the deadline counts from CreatedAt.
+
 	TimeLimitSeconds *int
 }
 
-// TimeGrace is extra time after the deadline for an answer sent just before it to arrive.
 const TimeGrace = 5 * time.Second
 
-// Deadline is when a timed session stops accepting answers (without the grace), or nil if untimed.
 func (d SessionData) Deadline() *time.Time {
 	if d.TimeLimitSeconds == nil {
 		return nil
@@ -265,7 +249,6 @@ func (d SessionData) Deadline() *time.Time {
 	return &t
 }
 
-// Expired reports whether a timed session has run out of time at now.
 func (d SessionData) Expired(now time.Time) bool {
 	dl := d.Deadline()
 	return dl != nil && now.After(dl.Add(TimeGrace))
@@ -276,7 +259,7 @@ type Facets struct {
 	Subjects []SubjectFacet `json:"subjects"`
 	Years    []int          `json:"years"`
 	Tags     []TagFacet     `json:"tags"`
-	// NeedsRevision counts questions whose most recent attempt was wrong.
+
 	NeedsRevision int `json:"needs_revision"`
 }
 type SubjectFacet struct {
@@ -295,7 +278,6 @@ type TagFacet struct {
 	Count int    `json:"count"`
 }
 
-// Store is implemented by PGStore. Every method is scoped to one student.
 type Store interface {
 	ListQuestions(ctx context.Context, uid string, f QuestionFilter, limit, offset int) ([]Question, int, error)
 	GetQuestion(ctx context.Context, uid, id string) (Question, error)
@@ -314,8 +296,7 @@ type Store interface {
 	QuestionCollections(ctx context.Context, uid, questionID string) ([]string, error)
 
 	CreateSession(ctx context.Context, uid string, in SessionInput) (string, error)
-	// CreateSessionFromQuestions starts a session on exactly these questions, in this order. Questions that
-	// are not the caller's are ignored; ErrNoMatch if none remain.
+
 	CreateSessionFromQuestions(ctx context.Context, uid string, ids []string, label string) (string, error)
 	GetSession(ctx context.Context, uid, id string) (SessionData, error)
 	ListSessions(ctx context.Context, uid string, limit int) ([]SessionListItem, error)
@@ -323,8 +304,6 @@ type Store interface {
 	CompleteSession(ctx context.Context, uid, id string) error
 	DeleteSession(ctx context.Context, uid, id string) error
 }
-
-// ---- validation ----
 
 func collapse(s string) string { return strings.Join(strings.Fields(s), " ") }
 
@@ -337,7 +316,6 @@ func ptrIfSet(s string) *string {
 
 func finite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
 
-// NormaliseTags lowercases, trims, drops empties and duplicates and keeps order.
 func NormaliseTags(in []string) []string {
 	out := make([]string, 0, len(in))
 	seen := map[string]bool{}
@@ -500,7 +478,6 @@ func (in *SessionInput) Normalise() {
 	}
 }
 
-// TimeLimitSeconds converts the requested minutes; nil means untimed.
 func (in SessionInput) timeLimitSeconds() *int {
 	if in.TimeLimitMinutes <= 0 {
 		return nil
@@ -545,10 +522,6 @@ func (in SessionInput) filter() QuestionFilter {
 	return QuestionFilter{SubjectID: in.SubjectID, TopicID: in.TopicID, Unit: in.Unit, Kind: in.Kind, Difficulty: in.Difficulty, SourceKind: in.SourceKind, SourceYear: in.SourceYear, Tag: in.Tag, Bookmarked: in.Bookmarked, Collection: in.Collection, NeedsRevision: in.NeedsRevision}
 }
 
-// ---- grading ----
-
-// Grade decides whether an answer is right. Multiple choice and numerical answers are graded by the
-// server; a short answer is self-assessed by the student (an honour-system judgement, not a grade).
 func Grade(q Question, in AnswerInput) (bool, map[string]string) {
 	f := map[string]string{}
 	if in.Confidence != nil && (*in.Confidence < 1 || *in.Confidence > 3) {
@@ -633,8 +606,6 @@ func toView(d SessionData, now time.Time) SessionView {
 	return v
 }
 
-// ---- HTTP ----
-
 type Handler struct{ store Store }
 
 func NewHandler(s Store) *Handler { return &Handler{store: s} }
@@ -677,8 +648,6 @@ func normaliseHints(in []string) []string {
 	}
 	return out
 }
-
-// ---- collections ----
 
 type Collection struct {
 	ID          string    `json:"id"`

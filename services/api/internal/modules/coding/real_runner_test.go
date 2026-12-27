@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// Runs the real judge against a running code-runner (and therefore real Docker containers).
-// Set RUNNER_URL and RUNNER_TOKEN to enable it; see docs/testing.md.
 func TestJudgeAgainstRealRunner(t *testing.T) {
 	url, token := os.Getenv("RUNNER_URL"), os.Getenv("RUNNER_TOKEN")
 	if url == "" || token == "" {

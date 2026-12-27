@@ -13,7 +13,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// The throttle counts "login_failed" audit rows in the real table; this checks the SQL and the end-to-end refusal.
 func TestLoginThrottleOnPostgres(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -45,7 +44,7 @@ func TestLoginThrottleOnPostgres(t *testing.T) {
 	if err == nil || err.Error() == "" {
 		t.Fatal("the right password must be refused while throttled")
 	}
-	// Failures older than the window no longer count: age them and sign in again.
+
 	if _, err := pool.Exec(ctx, `UPDATE audit_log SET created_at = now() - interval '1 hour' WHERE action = 'login_failed' AND user_id = (SELECT id FROM users WHERE email = $1)`, email); err != nil {
 		t.Fatal(err)
 	}

@@ -5,28 +5,20 @@ import (
 	"strconv"
 )
 
-// Revision suggestions are the one missing link in the study loop: practice results feeding back into the
-// planner. They are suggestions only. Nothing here writes a study session, and the student decides.
-
 const (
-	// WeakBelowPercent matches the adaptive module's rule: a topic is weak when the upper end of its 95%
-	// interval is below 60%. Reusing it keeps one definition of "weak" across the product.
 	WeakBelowPercent = 60
-	// MaxSuggestions caps the list so it stays a short, actionable list rather than a backlog.
+
 	MaxSuggestions = 10
 )
 
-// TopicLink ties a confirmed graph node to the planner topic the student linked it to.
 type TopicLink struct {
 	NodeID, TopicID, Topic, Subject string
 }
 
-// RevisionInputs is everything the builder reads. Planned maps a topic to its next planned session date
-// (YYYY-MM-DD, today or later); a topic with one is not suggested again.
 type RevisionInputs struct {
 	Mastery []Mastery
-	Links   map[string]TopicLink // by node id
-	Planned map[string]string    // by topic id
+	Links   map[string]TopicLink
+	Planned map[string]string
 }
 
 type Suggestion struct {
@@ -35,7 +27,7 @@ type Suggestion struct {
 	Subject  string `json:"subject"`
 	NodeID   string `json:"node_id"`
 	NodeName string `json:"node_title"`
-	// Reason is "weak" (estimate interval below the threshold) or "due" (linked questions past their review date).
+
 	Reason   string `json:"reason"`
 	Text     string `json:"text"`
 	Attempts int    `json:"attempts"`
@@ -47,15 +39,13 @@ type Suggestion struct {
 
 type RevisionReport struct {
 	Items []Suggestion `json:"items"`
-	// Counts that explain what was left out, so an empty list is never mysterious.
-	Considered     int    `json:"considered"`      // graph topics that have any practice evidence
-	NotLinked      int    `json:"not_linked"`      // weak or due, but the node has no planner topic to revise
-	AlreadyPlanned int    `json:"already_planned"` // weak or due, but a session is already planned
+
+	Considered     int    `json:"considered"`
+	NotLinked      int    `json:"not_linked"`
+	AlreadyPlanned int    `json:"already_planned"`
 	Statement      string `json:"statement"`
 }
 
-// BuildRevision returns weak-or-due topics that can be revised in the planner and are not already planned.
-// Weak topics come first (lowest estimate first), then due ones (most overdue questions first).
 func BuildRevision(in RevisionInputs) RevisionReport {
 	rep := RevisionReport{Items: []Suggestion{}}
 	for _, m := range in.Mastery {

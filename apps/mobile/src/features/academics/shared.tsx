@@ -4,7 +4,6 @@ import { Text, View } from "react-native";
 import { Card, ErrorBanner, Heading, LinkButton, OptionList, Screen } from "../../components/ui";
 import { makeStyles, spacing } from "../../theme";
 
-/** A sub-screen with a back link, heading and the student-entered-data reminder. */
 export function SubScreen({ title, subtitle, onBack, children }: { title: string; subtitle?: string; onBack: () => void; children: ReactNode }) {
   return (
     <Screen>

@@ -1,7 +1,3 @@
--- Phase 7: Coding Arena. A student's own problems and test cases, and their submissions.
--- Submissions are queued here and executed by the separate code-runner service; no student code ever runs
--- in the API process. All rows are owned by a student (user_id) with composite foreign keys.
-
 CREATE TABLE coding_problems (
     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -28,8 +24,6 @@ CREATE TABLE coding_tests (
     FOREIGN KEY (problem_id, user_id) REFERENCES coding_problems (id, user_id) ON DELETE CASCADE
 );
 
--- kind 'run' executes the code once on the student's own input and grades nothing; 'submit' judges it against a
--- problem's tests. The problem title is copied so history survives deleting the problem.
 CREATE TABLE coding_submissions (
     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -59,7 +53,6 @@ CREATE INDEX coding_submissions_user ON coding_submissions (user_id, created_at 
 CREATE INDEX coding_submissions_problem ON coding_submissions (user_id, problem_id, created_at DESC);
 CREATE INDEX coding_submissions_queue ON coding_submissions (created_at) WHERE status <> 'done';
 
--- One row per test that was run. stdout and stderr are truncated copies for display.
 CREATE TABLE coding_results (
     submission_id uuid NOT NULL,
     user_id       uuid NOT NULL,
@@ -68,7 +61,7 @@ CREATE TABLE coding_results (
     time_ms       integer NOT NULL DEFAULT 0,
     stdout        text NOT NULL DEFAULT '',
     stderr        text NOT NULL DEFAULT '',
-    input         text NOT NULL DEFAULT '', -- copies of the test as it was judged, truncated, so later edits cannot rewrite history
+    input         text NOT NULL DEFAULT '',
     expected      text NOT NULL DEFAULT '',
     PRIMARY KEY (submission_id, position),
     FOREIGN KEY (submission_id, user_id) REFERENCES coding_submissions (id, user_id) ON DELETE CASCADE

@@ -21,8 +21,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// publicRoutes is the complete, reviewed list of routes that answer without a bearer token. Adding a route
-// here is a security decision: say why next to it. Everything else must answer 401 with no credentials.
 var publicRoutes = map[string]string{
 	"GET /healthz":                  "liveness probe, no data",
 	"GET /readyz":                   "readiness probe, reports only ok/not ok",
@@ -34,9 +32,6 @@ var publicRoutes = map[string]string{
 	"GET /api/v1/rooms/{id}/events": "WebSocket; authenticates with a one-time ticket, checked below",
 }
 
-// TestEveryRouteRequiresAuthentication walks the real production wiring (app.Build, the same code the binary
-// runs) and calls every registered route with no credentials. A route someone adds later that forgets the
-// auth middleware fails here until it is fixed or deliberately listed in publicRoutes.
 func TestEveryRouteRequiresAuthentication(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -73,7 +68,7 @@ func TestEveryRouteRequiresAuthentication(t *testing.T) {
 	seen := map[string]bool{}
 	var checked int
 	err = chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
-		route = strings.ReplaceAll(route, "/*", "") // a mounted subrouter's catch-all
+		route = strings.ReplaceAll(route, "/*", "")
 		key := method + " " + route
 		if seen[key] || method == "OPTIONS" || method == "HEAD" {
 			return nil
@@ -104,7 +99,7 @@ func TestEveryRouteRequiresAuthentication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The allow-list must not rot: every entry has to be a real route.
+
 	for k := range publicRoutes {
 		found := false
 		_ = chi.Walk(routes, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
@@ -117,7 +112,7 @@ func TestEveryRouteRequiresAuthentication(t *testing.T) {
 			t.Errorf("publicRoutes lists %q but no such route is registered", k)
 		}
 	}
-	// A guard against the walk silently finding nothing.
+
 	if checked < 100 {
 		keys := make([]string, 0, len(seen))
 		for k := range seen {
@@ -128,7 +123,6 @@ func TestEveryRouteRequiresAuthentication(t *testing.T) {
 	}
 	t.Logf("checked %d protected routes; %d public by allow-list", checked, len(publicRoutes))
 
-	// The one public route that carries data access: the WebSocket must refuse a missing or bogus ticket.
 	for _, q := range []string{"", "?ticket=nope"} {
 		res, err := http.Get(srv.URL + "/api/v1/rooms/" + id + "/events" + q)
 		if err != nil {

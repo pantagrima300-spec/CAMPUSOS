@@ -12,7 +12,7 @@ import (
 )
 
 func TestChunkBoundsAndPages(t *testing.T) {
-	long := strings.Repeat("Sentence number one is here. ", 200) // one 5800-char paragraph
+	long := strings.Repeat("Sentence number one is here. ", 200)
 	pages := []Page{{Number: 1, Text: long}, {Number: 2, Text: "Short page two.\n\nSecond paragraph."}, {Number: 3, Text: "   \n\n "}}
 	cs, err := ChunkPages(pages)
 	if err != nil {
@@ -32,7 +32,7 @@ func TestChunkBoundsAndPages(t *testing.T) {
 			t.Fatal("blank page produced a chunk")
 		}
 	}
-	// Chunks of page 2 never contain page 1 text.
+
 	for _, c := range cs {
 		if c.Page == 2 && strings.Contains(c.Content, "Sentence number") {
 			t.Fatal("chunk spans pages")
@@ -45,7 +45,7 @@ func TestChunkBoundsAndPages(t *testing.T) {
 }
 
 func TestChunkOverlapAndUnicode(t *testing.T) {
-	text := strings.Repeat("ज्ञान शक्ति है। ", 300) // multi-byte, no ASCII spaces inside words
+	text := strings.Repeat("ज्ञान शक्ति है। ", 300)
 	cs, err := ChunkPages([]Page{{Text: text}})
 	if err != nil || len(cs) < 2 {
 		t.Fatalf("want several chunks, got %d, %v", len(cs), err)
@@ -55,7 +55,7 @@ func TestChunkOverlapAndUnicode(t *testing.T) {
 			t.Fatal("bad chunk")
 		}
 	}
-	// A chunk starts with the tail of the previous one on the same page.
+
 	if !strings.HasPrefix(cs[1].Content, tail(cs[0].Content, chunkOverlap)) {
 		t.Fatal("no overlap between consecutive chunks")
 	}
@@ -81,7 +81,7 @@ func TestDetectKindAndExtract(t *testing.T) {
 	if _, err := DetectKind("a.txt", []byte{0x00, 0x01, 0x02}); err != ErrUnsupported {
 		t.Fatal("binary accepted as text")
 	}
-	// Content wins over the extension: a PDF named .txt is still a PDF.
+
 	if k, _ := DetectKind("notes.txt", []byte("%PDF-1.4 ...")); k.Mime != "application/pdf" {
 		t.Fatal("pdf magic ignored")
 	}
@@ -93,7 +93,6 @@ func TestDetectKindAndExtract(t *testing.T) {
 	}
 }
 
-// A minimal single-page PDF with a text stream, built by hand so the test needs no fixture file.
 func tinyPDF(text string) []byte {
 	var b strings.Builder
 	var offs []int
@@ -156,7 +155,7 @@ func TestParseCitations(t *testing.T) {
 	if fmt.Sprint(refs) != "[1 2]" {
 		t.Fatalf("refs %v", refs)
 	}
-	if dropped != 3 { // 7, 9, 0
+	if dropped != 3 {
 		t.Fatalf("dropped %d", dropped)
 	}
 	if strings.Contains(cleaned, "[9]") || strings.Contains(cleaned, "7") || !strings.Contains(cleaned, "[2][1]") {
@@ -169,8 +168,7 @@ func TestParseCitations(t *testing.T) {
 
 func TestFuse(t *testing.T) {
 	got := Fuse(3, []string{"a", "b", "c"}, []string{"c", "b", "d"})
-	// b = 1/62+1/62, c = 1/63+1/61: reciprocal rank rewards a top rank in one list slightly more
-	// than a middle rank in both, so c wins; a trails with a single appearance.
+
 	if got[0].ChunkID != "c" || got[1].ChunkID != "b" || got[2].ChunkID != "a" {
 		t.Fatalf("order %+v", got)
 	}
@@ -231,7 +229,7 @@ func TestOpenAIEmbedder(t *testing.T) {
 			Input []string `json:"input"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&in)
-		// Return out of order to prove the client honours "index".
+
 		var parts []string
 		for i := len(in.Input) - 1; i >= 0; i-- {
 			parts = append(parts, fmt.Sprintf(`{"index":%d,"embedding":[%d,0.5]}`, i, i))
@@ -239,13 +237,13 @@ func TestOpenAIEmbedder(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":[` + strings.Join(parts, ",") + `]}`))
 	}))
 	defer srv.Close()
-	texts := make([]string, 130) // forces three batches
+	texts := make([]string, 130)
 	e := NewOpenAIEmbedder(srv.URL, "", "emb-1")
 	vs, err := e.Embed(context.Background(), texts)
 	if err != nil || len(vs) != 130 {
 		t.Fatalf("%d %v", len(vs), err)
 	}
-	if vs[1][0] != 1 || vs[64][0] != 0 { // second batch restarts its own index
+	if vs[1][0] != 1 || vs[64][0] != 0 {
 		t.Fatalf("order wrong: %v %v", vs[1], vs[64])
 	}
 }

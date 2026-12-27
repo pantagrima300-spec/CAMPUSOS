@@ -30,7 +30,6 @@ export const optlabMetaSchema = z.object({
 });
 export type OptlabMeta = z.infer<typeof optlabMetaSchema>;
 
-/** Mirrors the server's validation so the form can explain a problem before sending. */
 export const optlabInputSchema = z
   .object({
     name: z.string().max(80).optional(),

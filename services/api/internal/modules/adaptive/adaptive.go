@@ -1,11 +1,3 @@
-// Package adaptive recommends which of a student's own questions to practise next, and says why.
-//
-// This is the explainable baseline (Stage 1/3 of the adaptive engine): a transparent, hand-weighted
-// scoring of each question from the student's own attempt history, their self-reported confidence and the
-// confirmed prerequisite edges of their knowledge graph. It is deliberately NOT a learned model:
-//   - the weights below are judgements, not fitted values, and the score is an ordering, not a probability;
-//   - there is no mastery estimate and nothing here claims to know what the student knows;
-//   - every point added to a score is returned as a reason the student can read and disagree with.
 package adaptive
 
 import (
@@ -16,25 +8,23 @@ import (
 	"time"
 )
 
-// Weights. Documented in docs/api-spec.md and exercised by tests; change them only with the tests.
 const (
-	PtsWrongLast      = 40 // the most recent answer was wrong
-	PtsConfidentWrong = 20 // ... and the student was very sure (a likely misconception)
-	PtsLuckyRight     = 25 // right last time but the student said they were guessing
-	PtsUnseen         = 20 // never attempted
-	PtsWeakTopic      = 20 // the topic's answers are mostly wrong, with enough evidence
-	PtsPrereqBoost    = 15 // practises a weak prerequisite of a topic that depends on it
+	PtsWrongLast      = 40
+	PtsConfidentWrong = 20
+	PtsLuckyRight     = 25
+	PtsUnseen         = 20
+	PtsWeakTopic      = 20
+	PtsPrereqBoost    = 15
 	PtsPrereqBlock    = -30
-	PtsDue            = 15  // right last time, and the review interval has passed
-	PtsNotDue         = -25 // right last time, interval not yet passed
-	PtsFit            = 10  // difficulty suits the topic's accuracy
-	PtsTooHard        = -10 // difficulty is two or more steps above what the accuracy suggests
+	PtsDue            = 15
+	PtsNotDue         = -25
+	PtsFit            = 10
+	PtsTooHard        = -10
 
-	MinEvidence = 3   // answers needed before a topic is called weak or used for difficulty
-	WeakBelow   = 0.6 // topic is weak when the upper end of its 95% interval is below this
+	MinEvidence = 3
+	WeakBelow   = 0.6
 )
 
-// Statement is shown with every result.
 const Statement = "A suggested order for your own questions, built from your answers and the confidence you reported. " +
 	"The scores are hand-set heuristics, not probabilities, and this is not a measure of what you know."
 
@@ -45,13 +35,13 @@ type Question struct {
 	Kind        string
 	Prompt      string
 	Difficulty  int
-	Nodes       []string // confirmed knowledge-graph nodes this question is linked to
+	Nodes       []string
 	Attempts    int
 	Correct     int
 	LastCorrect *bool
 	LastAt      *time.Time
-	LastConf    *int // confidence on the most recent attempt, if given
-	// History is every answer, oldest first. When empty, a single answer is rebuilt from the Last* fields.
+	LastConf    *int
+
 	History []Answer
 }
 
@@ -68,13 +58,13 @@ func (q Question) history() []Answer {
 type Node struct {
 	ID      string
 	Title   string
-	Prereqs []string // direct, confirmed REQUIRES edges
+	Prereqs []string
 }
 
 type Snapshot struct {
 	Questions []Question
 	Nodes     map[string]Node
-	// Session counts, for the engagement figures only.
+
 	Sessions, AdaptiveSessions int
 }
 
@@ -98,7 +88,7 @@ type Recommendation struct {
 type Result struct {
 	Items        []Recommendation `json:"items"`
 	Considered   int              `json:"considered"`
-	DueForReview int              `json:"due_for_review"` // answered before and past their review date
+	DueForReview int              `json:"due_for_review"`
 	Statement    string           `json:"statement"`
 }
 
@@ -143,9 +133,8 @@ func since(n int) string {
 	return fmt.Sprintf("%d days ago", n)
 }
 
-// Rank scores every question and returns up to limit with a positive score, best first.
 func Rank(s Snapshot, now time.Time, limit int) Result {
-	// Evidence per node, from the student's answers to the questions linked to it.
+
 	ev := map[string]evidence{}
 	for _, q := range s.Questions {
 		for _, n := range q.Nodes {
@@ -161,7 +150,7 @@ func Rank(s Snapshot, now time.Time, limit int) Result {
 		}
 		return "a topic"
 	}
-	// A node is "needed" when some node that requires it is linked to a question; used for the boost.
+
 	dependents := map[string][]string{}
 	for id, n := range s.Nodes {
 		for _, p := range n.Prereqs {
@@ -214,13 +203,13 @@ func Rank(s Snapshot, now time.Time, limit int) Result {
 			if e.weak() {
 				add("weak_topic", PtsWeakTopic, "Your answers in %s are %d of %d right.", title(id), e.c, e.n)
 			}
-			// Prerequisite gap: this topic builds on one with weak evidence.
+
 			for _, p := range s.Nodes[id].Prereqs {
 				if pe := ev[p]; pe.weak() {
 					add("prereq_gap", PtsPrereqBlock, "%s builds on %s, where your answers are %d of %d right; practise that first.", title(id), title(p), pe.c, pe.n)
 				}
 			}
-			// Practising a weak prerequisite of something that depends on it.
+
 			if e.weak() {
 				for _, d := range dependents[id] {
 					add("prereq_for", PtsPrereqBoost, "%s is needed for %s.", title(id), title(d))
@@ -244,7 +233,7 @@ func Rank(s Snapshot, now time.Time, limit int) Result {
 				}
 			}
 		}
-		// Keep one reason per code and question so a question linked to several topics is not double counted.
+
 		rs = dedupe(rs)
 		score := 0
 		for _, r := range rs {
@@ -286,8 +275,6 @@ func abs(n int) int {
 	return n
 }
 
-// dedupe keeps the first reason of each code, except that different topics may each add their own
-// prerequisite reasons only once in total.
 func dedupe(rs []Reason) []Reason {
 	seen := map[string]bool{}
 	out := rs[:0:0]
@@ -303,7 +290,7 @@ func dedupe(rs []Reason) []Reason {
 
 func sortEstimates(e []TopicEstimate) {
 	sort.SliceStable(e, func(i, j int) bool {
-		// topics with enough evidence first, weakest estimate first; then by title for a stable order
+
 		if e[i].Enough != e[j].Enough {
 			return e[i].Enough
 		}

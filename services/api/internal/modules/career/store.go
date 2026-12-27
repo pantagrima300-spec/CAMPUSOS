@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Store is implemented by PGStore. Every statement filters by the student's id; ids alone never address a row.
 type Store interface {
 	ListDSA(ctx context.Context, uid, topic, status, q string) ([]DSAItem, error)
 	CreateDSA(ctx context.Context, uid string, in DSAInput) (DSAItem, error)
@@ -52,13 +51,12 @@ func like(q string) string {
 	return "%" + r.Replace(q) + "%"
 }
 
-// capped inserts only while the student is under limit, serialised per student so it cannot be raced past.
 func (s *PGStore) capped(ctx context.Context, uid, table string, limit int, insert func(tx pgx.Tx) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2))`, "career_"+table, uid); err != nil {
 		return err
 	}
@@ -74,8 +72,6 @@ func (s *PGStore) capped(ctx context.Context, uid, table string, limit int, inse
 	}
 	return tx.Commit(ctx)
 }
-
-// ---- DSA ----
 
 const dsaCols = `id::text, title, topic, difficulty, platform, url, status, notes, solved_at, last_practiced_at, created_at`
 
@@ -156,8 +152,6 @@ func deleteOne(ctx context.Context, pool *pgxpool.Pool, sql string, args ...any)
 	return nil
 }
 
-// ---- projects ----
-
 const projCols = `id::text, title, summary, role, tech, repo_url, demo_url, status, highlights, featured, to_char(started_on, 'YYYY-MM-DD'), created_at`
 
 func scanProject(row pgx.Row) (Project, error) {
@@ -213,8 +207,6 @@ func (s *PGStore) UpdateProject(ctx context.Context, uid, id string, in ProjectI
 func (s *PGStore) DeleteProject(ctx context.Context, uid, id string) error {
 	return deleteOne(ctx, s.pool, `DELETE FROM projects WHERE user_id = $1::uuid AND id = $2::uuid`, uid, id)
 }
-
-// ---- opportunities ----
 
 const oppCols = `id::text, kind, title, organisation, url, source_label, location, deadline, status, applied_at, notes, created_at`
 
@@ -308,7 +300,7 @@ func (s *PGStore) SetOppStatus(ctx context.Context, uid, id string, in StatusInp
 	if err != nil {
 		return Opportunity{}, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var prev string
 	if err := tx.QueryRow(ctx, `SELECT status FROM opportunities WHERE user_id = $1::uuid AND id = $2::uuid FOR UPDATE`, uid, id).Scan(&prev); err != nil {
 		return Opportunity{}, mapErr(err)
@@ -336,7 +328,7 @@ func (s *PGStore) AddEvent(ctx context.Context, uid, oppID string, in EventInput
 	if err != nil {
 		return Opportunity{}, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var n int
 	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM opportunity_events WHERE opportunity_id = o.id AND user_id = o.user_id)::int
 	  FROM opportunities o WHERE o.user_id = $1::uuid AND o.id = $2::uuid FOR UPDATE`, uid, oppID).Scan(&n); err != nil {
@@ -360,12 +352,10 @@ func (s *PGStore) DeleteEvent(ctx context.Context, uid, oppID, eventID string) (
 		return Opportunity{}, err
 	}
 	if tag.RowsAffected() == 0 {
-		return Opportunity{}, ErrNotFound // also the answer for a system status-change entry, which is history
+		return Opportunity{}, ErrNotFound
 	}
 	return s.GetOpp(ctx, uid, oppID)
 }
-
-// ---- checklist and overview ----
 
 func (s *PGStore) Checklist(ctx context.Context, uid string) (map[string]bool, error) {
 	rows, err := s.pool.Query(ctx, `SELECT key FROM career_checklist WHERE user_id = $1::uuid`, uid)

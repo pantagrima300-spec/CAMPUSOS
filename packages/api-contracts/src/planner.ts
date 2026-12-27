@@ -1,14 +1,9 @@
 import { z } from "zod";
 
-/**
- * Smart Study Planner contracts (Phase 3). Priority scores are a transparent heuristic
- * computed by the API; the weights are product assumptions, not validated educational science.
- */
 
 export const TOPIC_STATUSES = ["not_started", "in_progress", "done"] as const;
 export const SESSION_STATUSES = ["planned", "done", "skipped"] as const;
 
-/** UTF-8 size of a string, without relying on TextEncoder being typed in every target. */
 function utf8Bytes(s: string): number {
   let n = 0;
   for (const ch of s) {
@@ -21,7 +16,6 @@ function utf8Bytes(s: string): number {
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM, 24-hour");
 const guid = z.guid("Choose a subject");
 
-// ---- inputs ----
 
 export const topicInputSchema = z.object({
   subject_id: guid,
@@ -68,7 +62,6 @@ export const settingsSchema = z
   });
 export type Settings = z.infer<typeof settingsSchema>;
 
-// ---- responses ----
 
 export const prioritySchema = z.object({
   score: z.number(),
@@ -89,7 +82,6 @@ export const topicSchema = z.object({
   status: z.enum(TOPIC_STATUSES),
   studied_minutes: z.number(),
   last_studied_on: z.string().nullable(),
-  /** null for finished topics */
   priority: prioritySchema.nullable(),
 });
 export type Topic = z.infer<typeof topicSchema>;
@@ -139,9 +131,7 @@ export const planViewSchema = z.object({
 });
 export type PlanView = z.infer<typeof planViewSchema>;
 
-// ---- helpers ----
 
-/** "1 h 30 min", "45 min". */
 export function minutesLabel(m: number): string {
   const h = Math.floor(m / 60);
   const r = m % 60;
@@ -149,7 +139,6 @@ export function minutesLabel(m: number): string {
   return r === 0 ? `${h} h` : `${h} h ${r} min`;
 }
 
-/** The Monday on or before the given local date (YYYY-MM-DD), as YYYY-MM-DD. */
 export function mondayOf(date: string): string {
   const [y, m, d] = date.split("-").map(Number) as [number, number, number];
   const dt = new Date(y, m - 1, d);
@@ -159,13 +148,11 @@ export function mondayOf(date: string): string {
   return `${out.getFullYear()}-${pad(out.getMonth() + 1)}-${pad(out.getDate())}`;
 }
 
-/** Local wall-clock "YYYY-MM-DDTHH:MM", sent so the server schedules from the student's own "now". */
 export function nowLocal(d: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** One line explaining a priority score in the student's terms. */
 export function explainPriority(p: Priority): string {
   const parts: [string, number][] = [
     ["a close deadline", p.deadline * 0.3],

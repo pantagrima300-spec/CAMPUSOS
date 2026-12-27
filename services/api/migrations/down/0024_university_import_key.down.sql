@@ -1,4 +1,3 @@
--- Manual rollback for 0024_university_import_key.up.sql (run newest first, before the 0023 rollback). Rows are kept.
 UPDATE universities SET source = 'wikidata' WHERE source = 'open_data';
 UPDATE universities SET external_id = NULL WHERE external_id !~ '^Q[0-9]+$';
 ALTER TABLE universities DROP CONSTRAINT universities_source_check;

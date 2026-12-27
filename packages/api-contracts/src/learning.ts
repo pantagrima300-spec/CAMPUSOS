@@ -61,7 +61,6 @@ export const learningProfileSchema = z.object({
 });
 export type LearningProfile = z.infer<typeof learningProfileSchema>;
 
-// ---- room sharing ----
 
 export const SHAREABLE_METRICS = ["weekly_active_days", "weekly_study_minutes"] as const;
 export type ShareableMetric = (typeof SHAREABLE_METRICS)[number];
@@ -91,7 +90,6 @@ export const roomLearningSchema = z.object({
 });
 export type RoomLearning = z.infer<typeof roomLearningSchema>;
 
-// ---- revision suggestions (advice only; nothing here changes the plan) ----
 
 export const revisionSuggestionSchema = z.object({
   topic_id: guid,
@@ -117,7 +115,6 @@ export const revisionReportSchema = z.object({
 });
 export type RevisionReport = z.infer<typeof revisionReportSchema>;
 
-// ---- goals (private targets; progress is computed by the server from the student's own data) ----
 
 export const GOAL_KINDS = ["topics_done", "practice_days", "study_minutes"] as const;
 export type GoalKind = (typeof GOAL_KINDS)[number];

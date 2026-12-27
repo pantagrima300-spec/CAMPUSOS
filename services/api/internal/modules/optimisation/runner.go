@@ -9,8 +9,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/optlab"
 )
 
-// Runner executes experiments in the background with a global concurrency cap. Each experiment's context is
-// cancelled by Cancel (when the student deletes it) or when the server shuts down.
 type Runner struct {
 	store   Store
 	base    context.Context
@@ -70,8 +68,6 @@ func (r *Runner) Submit(id string, cfg optlab.Config) {
 	}()
 }
 
-// stopped records a server shutdown; if the student deleted the experiment the row is already gone and the
-// update matches nothing.
 func (r *Runner) stopped(id string, ctx context.Context) {
 	if r.base.Err() != nil {
 		_ = r.store.Fail(context.Background(), id, "The server stopped before this experiment finished. Run it again.")
@@ -87,5 +83,4 @@ func (r *Runner) Cancel(id string) {
 	}
 }
 
-// Wait blocks until every submitted experiment has finished (used by tests and graceful shutdown).
 func (r *Runner) Wait() { r.wg.Wait() }

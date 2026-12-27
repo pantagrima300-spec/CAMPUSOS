@@ -3,10 +3,6 @@ import { useMemo } from "react";
 
 const STROKE: Record<string, string> = { CONTAINS: "var(--color-line, #cbd5e1)", REQUIRES: "#dc2626", RELATED_TO: "#2563eb", FOLLOWS: "#7c3aed" };
 
-/**
- * A drawn view of one subject. It adds nothing the outline does not have: it is the same data laid out
- * left to right. Dashed boxes and lines are suggestions the student has not confirmed yet.
- */
 export function GraphView({ graph, selected, onSelect }: { graph: KnowledgeGraph; selected: string | null; onSelect: (id: string) => void }) {
   const layout = useMemo(() => layoutGraph(graph), [graph]);
   if (layout.nodes.length === 0) return null;

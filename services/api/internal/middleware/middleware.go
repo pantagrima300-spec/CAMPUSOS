@@ -1,4 +1,3 @@
-// Package middleware contains HTTP middleware shared by all API modules.
 package middleware
 
 import (
@@ -21,14 +20,11 @@ type ctxKey int
 
 const requestIDKey ctxKey = 1
 
-// RequestID returns the request ID stored in ctx, or "" if none.
 func RequestID(ctx context.Context) string {
 	id, _ := ctx.Value(requestIDKey).(string)
 	return id
 }
 
-// WithRequestID assigns every request an ID (exposed as X-Request-ID).
-// Client-supplied IDs are ignored so they cannot be used to forge log entries.
 func WithRequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var b [8]byte
@@ -39,7 +35,6 @@ func WithRequestID(next http.Handler) http.Handler {
 	})
 }
 
-// Unwrap lets http.ResponseController reach the underlying writer (needed to hijack for WebSockets).
 func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
 type statusWriter struct {
@@ -52,9 +47,6 @@ func (s *statusWriter) WriteHeader(code int) {
 	s.ResponseWriter.WriteHeader(code)
 }
 
-// Logger writes one structured log line per request. It deliberately logs the
-// path only (never the query string, headers or body) so tokens and personal
-// data cannot leak into logs.
 func Logger(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -72,7 +64,6 @@ func Logger(log *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// Recoverer converts panics into a 500 response and logs the stack.
 func Recoverer(log *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,7 +80,6 @@ func Recoverer(log *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// SecurityHeaders sets conservative defaults for an API that only returns JSON.
 func SecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -102,8 +92,6 @@ func SecurityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// HSTS tells browsers to use HTTPS only. Enable it in production behind a TLS proxy; sending it over plain
-// HTTP in development would be ignored by browsers but is meaningless there.
 func HSTS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
@@ -111,8 +99,6 @@ func HSTS(next http.Handler) http.Handler {
 	})
 }
 
-// CORS allows only the configured origins. Requests without an Origin header
-// (mobile app, curl) are unaffected.
 func CORS(allowed []string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -135,10 +121,6 @@ func CORS(allowed []string) func(http.Handler) http.Handler {
 	}
 }
 
-// ClientIP rewrites r.RemoteAddr to the real client address when the request arrived from a trusted reverse
-// proxy. X-Forwarded-For is read right to left, skipping addresses that belong to trusted proxies; the first
-// other address is the client. A request whose direct peer is not trusted is never touched, so a client cannot
-// choose its own rate-limit bucket by sending the header. With no trusted proxies this is a no-op.
 func ClientIP(trusted []*net.IPNet) func(http.Handler) http.Handler {
 	in := func(ip net.IP) bool {
 		for _, n := range trusted {
@@ -162,7 +144,7 @@ func ClientIP(trusted []*net.IPNet) func(http.Handler) http.Handler {
 				for i := len(parts) - 1; i >= 0; i-- {
 					ip := net.ParseIP(strings.TrimSpace(parts[i]))
 					if ip == nil {
-						break // malformed entry: stop and keep the proxy's address rather than guess
+						break
 					}
 					if !in(ip) {
 						r.RemoteAddr = net.JoinHostPort(ip.String(), "0")
@@ -175,8 +157,6 @@ func ClientIP(trusted []*net.IPNet) func(http.Handler) http.Handler {
 	}
 }
 
-// RateLimit applies a per-client token bucket. Clients are identified by the connection's remote address,
-// which ClientIP replaces with the verified client address when the API runs behind a trusted proxy.
 func RateLimit(rps float64, burst int) func(http.Handler) http.Handler {
 	type entry struct {
 		lim  *rate.Limiter
@@ -194,7 +174,7 @@ func RateLimit(rps float64, burst int) func(http.Handler) http.Handler {
 				ip = r.RemoteAddr
 			}
 			mu.Lock()
-			if time.Since(last) > 5*time.Minute { // evict idle clients
+			if time.Since(last) > 5*time.Minute {
 				for k, e := range clients {
 					if time.Since(e.seen) > 10*time.Minute {
 						delete(clients, k)

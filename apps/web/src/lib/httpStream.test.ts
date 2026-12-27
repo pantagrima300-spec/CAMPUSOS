@@ -23,7 +23,7 @@ describe("httpStream", () => {
   it("reassembles events split across chunks, including inside a multi-byte character and CRLF line ends", async () => {
     const bytes = new TextEncoder().encode('event: delta\r\ndata: {"text":"नमस्ते"}\r\n\r\n');
     const enc = new TextEncoder();
-    const cut = 30; // lands inside the Devanagari text
+    const cut = 30;
     const body = new ReadableStream<Uint8Array>({
       start(c) {
         c.enqueue(bytes.slice(0, cut));

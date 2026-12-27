@@ -7,10 +7,6 @@ export interface ProductModule {
   status: ModuleStatus;
 }
 
-/**
- * Honest build status. Nothing here is marked available until its phase has
- * shipped with tests. Keep in sync with docs/implementation-status.md.
- */
 export const MODULES: readonly ProductModule[] = [
   { name: "Identity & workspace", summary: "Register, choose your university, programme and semester.", phase: 1, status: "planned" },
   { name: "Academic Command Center", summary: "Subjects, timetable, assignments, exams and your own attendance tracking.", phase: 2, status: "planned" },

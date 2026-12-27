@@ -17,11 +17,9 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/catalog"
 )
 
-// Options configure the optional AI explanation. With no Generator the analytics, recommendations and paths
-// still work in full; only /explain is unavailable.
 type Options struct {
 	Generator  assistant.Generator
-	Consent    func(ctx context.Context, uid string) (bool, error) // the assistant's consent to send data to the AI provider
+	Consent    func(ctx context.Context, uid string) (bool, error)
 	DailyLimit int
 	Now        func() time.Time
 }
@@ -29,7 +27,7 @@ type Options struct {
 type Handler struct {
 	store Store
 	opt   Options
-	mu    sync.Mutex // serialises check-then-record of the AI quota per process
+	mu    sync.Mutex
 }
 
 func NewHandler(s Store, o Options) *Handler {
@@ -95,7 +93,7 @@ func (h *Handler) path(w http.ResponseWriter, r *http.Request, uid string) {
 	}
 	p, ok := BuildPath(rep, snap, id)
 	if !ok {
-		httpx.WriteError(w, httpx.NotFound("not found")) // also the answer for another student's subject
+		httpx.WriteError(w, httpx.NotFound("not found"))
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, p)
@@ -134,7 +132,6 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request, uid string) {
 	httpx.WriteJSON(w, http.StatusOK, s)
 }
 
-// Explanation is plain text written by a model from the numbers in the report. It is labelled as such.
 type Explanation struct {
 	Text        string    `json:"text"`
 	Model       string    `json:"model"`
@@ -148,8 +145,6 @@ const explainSystem = `You help a university student read their own study analyt
 - Write at most 150 words in a calm, practical tone: what looks strong, what needs attention first and why, and one concrete next step from the recommendations.
 - Do not give medical, mental-health or personal advice.`
 
-// factsFor reduces the report to what the model needs: names, counts and levels. It contains no question text,
-// answers, notes, source code or contact details.
 func factsFor(rep Report) ([]byte, error) {
 	type skill struct {
 		Name     string   `json:"name"`
@@ -188,7 +183,7 @@ func factsFor(rep Report) ([]byte, error) {
 		f.Subjects = append(f.Subjects, x)
 	}
 	for _, r := range rep.Recommendations {
-		if r.Kind == "coding_stuck" { // its text holds the student's own problem title: send only the fact
+		if r.Kind == "coding_stuck" {
 			f.Recommendations = append(f.Recommendations, "A coding problem has several failed submissions and none accepted.")
 			continue
 		}
@@ -234,7 +229,7 @@ func (h *Handler) explain(w http.ResponseWriter, r *http.Request, uid string) {
 		return
 	}
 	if err == nil {
-		err = h.store.RecordAIUse(r.Context(), uid) // counted before the call so a slow provider cannot be hammered
+		err = h.store.RecordAIUse(r.Context(), uid)
 	}
 	h.mu.Unlock()
 	if err != nil {

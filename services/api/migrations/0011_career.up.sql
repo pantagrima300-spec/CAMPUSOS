@@ -1,6 +1,3 @@
--- Phase 9: Career. Everything is entered by the student and private to them. CampusOS ships no listings,
--- fetches nothing from the URLs stored here, and verifies none of it.
-
 CREATE TABLE dsa_items (
     id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id           uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -43,7 +40,7 @@ CREATE TABLE opportunities (
     title        text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 160),
     organisation text NOT NULL DEFAULT '' CHECK (char_length(organisation) <= 120),
     url          text CHECK (url IS NULL OR char_length(url) BETWEEN 8 AND 500),
-    source_label text NOT NULL CHECK (char_length(source_label) BETWEEN 1 AND 120), -- where the student found it
+    source_label text NOT NULL CHECK (char_length(source_label) BETWEEN 1 AND 120),
     location     text CHECK (location IS NULL OR char_length(location) BETWEEN 1 AND 80),
     deadline     timestamptz,
     status       text NOT NULL DEFAULT 'saved' CHECK (status IN ('saved','applying','applied','interview','offer','rejected','withdrawn','ignored')),

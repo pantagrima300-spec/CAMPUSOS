@@ -1,9 +1,3 @@
--- Evolution Phase 1, slice B: the student attaches their own documents and practice questions to graph nodes.
--- A link is always made by the student; machine suggestions are computed on request and never stored.
--- The relation is not stored: a document explains a node (EXPLAINED_BY), a question is practised on it
--- (PRACTISED_BY) or, when the question is marked as a previous-year paper question, assesses it (ASSESSED_BY).
--- Rollback: down/0013_knowledge_links.down.sql (manual).
-
 CREATE TABLE knowledge_links (
     id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,

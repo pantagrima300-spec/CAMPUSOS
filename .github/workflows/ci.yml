@@ -40,7 +40,6 @@ jobs:
         run: |
           go test ./... -race -count=1 -v 2>&1 | tee test.log
           test "${PIPESTATUS[0]}" -eq 0
-          # TestJudgeAgainstRealRunner needs a running code-runner with Docker images; every other skip is a failure.
           if grep -- '--- SKIP' test.log | grep -v TestJudgeAgainstRealRunner; then echo "tests were skipped although a database is configured"; exit 1; fi
       - run: go build ./...
       - name: backup restore drill (dump, restore into a scratch database, compare every table)

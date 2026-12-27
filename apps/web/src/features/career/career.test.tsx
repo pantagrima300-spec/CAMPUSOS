@@ -93,7 +93,7 @@ describe("Career", () => {
     expect(screen.getByText(/entered by you, not verified/)).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Open the link you saved" });
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
-    expect(screen.queryByRole("button", { name: /^Remove Status change/ })).not.toBeInTheDocument(); // history is not editable
+    expect(screen.queryByRole("button", { name: /^Remove Status change/ })).not.toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Move to"), "interview");
     await userEvent.click(screen.getByRole("button", { name: "Update status" }));
     await waitFor(() => expect(api.calls.find((c) => c.key === `PUT /career/opportunities/${OPP}/status`)?.body).toEqual({ status: "interview", note: "" }));

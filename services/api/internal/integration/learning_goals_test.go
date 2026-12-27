@@ -113,25 +113,22 @@ func TestLearningGoals(t *testing.T) {
 	}
 	foreignSub := one(`INSERT INTO subjects (user_id, name, semester) VALUES ($1::uuid, 'B subject', 1) RETURNING id::text`, uidB)
 
-	// Validation, with the field named.
 	call(422, "POST", "/learning/goals", tokA, map[string]any{"kind": "predict_marks", "target": 1, "due_date": day(5)})
-	call(422, "POST", "/learning/goals", tokA, map[string]any{"kind": "topics_done", "subject_id": sub, "target": 5, "due_date": day(5)})        // only 4 topics
-	call(422, "POST", "/learning/goals", tokA, map[string]any{"kind": "topics_done", "subject_id": foreignSub, "target": 1, "due_date": day(5)}) // not A's subject
+	call(422, "POST", "/learning/goals", tokA, map[string]any{"kind": "topics_done", "subject_id": sub, "target": 5, "due_date": day(5)})
+	call(422, "POST", "/learning/goals", tokA, map[string]any{"kind": "topics_done", "subject_id": foreignSub, "target": 1, "due_date": day(5)})
 	call(422, "POST", "/learning/goals", tokA, map[string]any{"kind": "study_minutes", "target": 60, "due_date": day(-1)})
 	call(422, "POST", "/learning/goals", tokA, map[string]any{"kind": "practice_days", "target": 99, "due_date": day(5)})
 	call(400, "POST", "/learning/goals", tokA, "not json")
 
-	// Topics goal: two of four topics are done today, so 2 of 3 is 66%.
 	tg := call(201, "POST", "/learning/goals", tokA, map[string]any{"kind": "topics_done", "subject_id": sub, "title": "  Finish Maths  ", "target": 3, "due_date": day(30)})
 	if tg["progress"] != 2.0 || tg["percent"] != 66.0 || tg["remaining"] != 1.0 || tg["status"] != "active" || tg["title"] != "Finish Maths" || str(tg, "subject_name") != "Maths" {
 		t.Fatalf("topics goal: %v", tg)
 	}
 	tgID := str(tg, "id")
 
-	// Practice-days goal counts distinct UTC days with answers inside the range, not answers and not days outside it.
 	sess := one(`INSERT INTO practice_sessions (user_id) VALUES ($1::uuid) RETURNING id::text`, uidA)
 	pg := call(201, "POST", "/learning/goals", tokA, map[string]any{"kind": "practice_days", "target": 3, "start_date": day(-6), "due_date": day(7)})
-	for i, off := range []int{-1, -1, -3, -20} { // two answers one day ago, one three days ago, one before the goal began
+	for i, off := range []int{-1, -1, -3, -20} {
 		q := one(`INSERT INTO questions (user_id, subject_id, kind, prompt, model_answer) VALUES ($1::uuid, $3::uuid, 'short', $2, 'm') RETURNING id::text`, uidA, fmt.Sprintf("q%d", i), sub)
 		exec(`INSERT INTO question_attempts (user_id, session_id, question_id, is_correct, created_at) VALUES ($1::uuid, $2::uuid, $3::uuid, true, $4)`,
 			uidA, sess, q, today.AddDate(0, 0, off))
@@ -140,27 +137,25 @@ func TestLearningGoals(t *testing.T) {
 		t.Fatalf("practice days should be 2 (three answers on two in-range days; the old one is excluded): %v", g)
 	}
 
-	// Study-minutes goal sums only sessions marked done, dated inside the range.
 	topic := one(`SELECT id::text FROM topics WHERE user_id = $1::uuid AND title = 'T0'`, uidA)
 	mg := call(201, "POST", "/learning/goals", tokA, map[string]any{"kind": "study_minutes", "target": 100, "due_date": day(10)})
 	for _, s := range []struct {
 		off    int
 		mins   int
 		status string
-	}{{0, 40, "done"}, {1, 30, "done"}, {2, 60, "planned"}, {3, 20, "skipped"}, {-5, 90, "done"}} { // only 40 + 30 count
+	}{{0, 40, "done"}, {1, 30, "done"}, {2, 60, "planned"}, {3, 20, "skipped"}, {-5, 90, "done"}} {
 		exec(`INSERT INTO study_sessions (user_id, topic_id, on_date, start_time, end_time, minutes, status) VALUES ($1::uuid, $2::uuid, $3::date, '09:00', '10:00', $4, $5)`,
 			uidA, topic, day(s.off), s.mins, s.status)
 	}
 	if g := find(tokA, str(mg, "id")); g["progress"] != 70.0 || g["remaining"] != 30.0 {
 		t.Fatalf("study minutes should be 70: %v", g)
 	}
-	// Progress follows the underlying data: finish a topic and the goal moves without anyone typing a number.
+
 	exec(`UPDATE topics SET status = 'done' WHERE user_id = $1::uuid AND title = 'T2'`, uidA)
 	if g := find(tokA, tgID); g["progress"] != 3.0 || g["status"] != "met" {
 		t.Fatalf("goal should be met after the third topic is done: %v", g)
 	}
 
-	// Update changes the title, target and due date only; validation applies.
 	up := call(200, "PUT", "/learning/goals/"+tgID, tokA, map[string]any{"title": "Maths", "target": 4, "due_date": day(40)})
 	if up["target"] != 4.0 || up["status"] != "active" || up["kind"] != "topics_done" {
 		t.Fatalf("update: %v", up)
@@ -168,7 +163,6 @@ func TestLearningGoals(t *testing.T) {
 	call(422, "PUT", "/learning/goals/"+tgID, tokA, map[string]any{"title": "x", "target": 5, "due_date": day(40)})
 	call(422, "PUT", "/learning/goals/"+tgID, tokA, map[string]any{"title": "x", "target": 2, "due_date": day(-2)})
 
-	// Isolation: B sees none of A's goals and cannot read, change or delete them (404, like a missing id).
 	if l := call(200, "GET", "/learning/goals", tokB, nil); len(objs(l, "items")) != 0 {
 		t.Fatalf("B sees A's goals: %v", l)
 	}
@@ -179,15 +173,13 @@ func TestLearningGoals(t *testing.T) {
 		t.Fatal("B's delete attempt removed A's goal")
 	}
 
-	// A missed goal: a due date in the past is rejected on create, so age one directly and check the status.
 	exec(`UPDATE learning_goals SET start_date = $2::date, due_date = $3::date WHERE id = $1::uuid`, str(mg, "id"), day(-10), day(-1))
 	if g := find(tokA, str(mg, "id")); g["status"] != "missed" || g["days_left"] != 0.0 {
 		t.Fatalf("a goal past its date and short of its target is missed: %v", g)
 	}
-	// Editing the title of a missed goal does not force a new date.
+
 	call(200, "PUT", "/learning/goals/"+str(mg, "id"), tokA, map[string]any{"title": "retry", "target": 100, "due_date": day(-1)})
 
-	// Delete; deleting a subject removes its goal (cascade); the 20-goal limit holds.
 	call(204, "DELETE", "/learning/goals/"+str(pg, "id"), tokA, nil)
 	call(404, "DELETE", "/learning/goals/"+str(pg, "id"), tokA, nil)
 	exec(`DELETE FROM subjects WHERE id = $1::uuid`, sub)

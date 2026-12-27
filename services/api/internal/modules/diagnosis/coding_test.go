@@ -15,8 +15,6 @@ type fixture struct {
 	Stderr    string `json:"stderr"`
 }
 
-// The fixtures are real error output from running small broken programs with Python 3.14 and Node 24 on the
-// development machine (the sandbox uses Python 3.12 and Node 22, whose messages differ slightly).
 func TestRealErrorOutput(t *testing.T) {
 	b, err := os.ReadFile("testdata/stderr.json")
 	if err != nil {

@@ -74,7 +74,7 @@ export function OnboardingScreen({ navigation }: NativeStackScreenProps<AppStack
   }, [country]);
 
   useEffect(() => {
-    api.getTaxonomy().then(setTax).catch(() => undefined); // the lists are a convenience; "Other" still works without them
+    api.getTaxonomy().then(setTax).catch(() => undefined);
   }, []);
 
   const known = (n: string) => !!tax?.levels.some((l) => l.programmes.some((p) => p.name === n));
@@ -111,8 +111,8 @@ export function OnboardingScreen({ navigation }: NativeStackScreenProps<AppStack
         if (degreeName) programme_id = (await api.createProgramme(dept.id, degreeName)).id;
       }
       const p = await api.saveWorkspace({ university_id: uniId, department_id, programme_id, semester: semesterNum, academic_year: year });
-      setProfile(p); // first-time setup: navigator swaps to the dashboard automatically
-      if (navigation.canGoBack()) navigation.goBack(); // editing from the dashboard
+      setProfile(p);
+      if (navigation.canGoBack()) navigation.goBack();
     } catch (e) {
       setBanner(messageOf(e, "Could not save. Please try again."));
       setSaving(false);

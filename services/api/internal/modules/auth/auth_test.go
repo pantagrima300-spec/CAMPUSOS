@@ -26,8 +26,6 @@ func newSvc(t *testing.T) (*Service, *fakeStore) {
 	return svc, st
 }
 
-// ---- password ----
-
 func TestPasswordRoundTrip(t *testing.T) {
 	h, err := HashPassword("correct horse battery")
 	if err != nil {
@@ -52,7 +50,7 @@ func TestVerifyRejectsMalformedAndHostileHashes(t *testing.T) {
 	for _, h := range []string{
 		"", "plaintext", "$argon2id$v=19$m=65536,t=2$abc$def",
 		"$argon2i$v=19$m=1024,t=1,p=1$AAAA$AAAA",
-		"$argon2id$v=19$m=99999999,t=2,p=1$AAAA$AAAA", // memory bomb
+		"$argon2id$v=19$m=99999999,t=2,p=1$AAAA$AAAA",
 		"$argon2id$v=19$m=1024,t=0,p=1$AAAA$AAAA",
 	} {
 		if ok, err := VerifyPassword("x", h); ok || err == nil {
@@ -61,8 +59,6 @@ func TestVerifyRejectsMalformedAndHostileHashes(t *testing.T) {
 	}
 }
 
-// ---- tokens ----
-
 func TestAccessTokenVerification(t *testing.T) {
 	iss := NewTokenIssuer(secret, time.Minute)
 	tok, _ := iss.Issue("u1")
@@ -70,7 +66,6 @@ func TestAccessTokenVerification(t *testing.T) {
 		t.Fatalf("got %q %v", id, err)
 	}
 
-	// expired
 	past := NewTokenIssuer(secret, time.Minute)
 	past.now = func() time.Time { return time.Now().Add(-time.Hour) }
 	old, _ := past.Issue("u1")
@@ -78,14 +73,12 @@ func TestAccessTokenVerification(t *testing.T) {
 		t.Fatal("expired token accepted")
 	}
 
-	// wrong key
 	other := NewTokenIssuer([]byte("another-secret-another-secret-12"), time.Minute)
 	forged, _ := other.Issue("u1")
 	if _, err := iss.Verify(forged); err == nil {
 		t.Fatal("token signed with another key accepted")
 	}
 
-	// alg=none must be refused
 	none, _ := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.RegisteredClaims{
 		Issuer: jwtIssuer, Subject: "u1", ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 	}).SignedString(jwt.UnsafeAllowNoneSignatureType)
@@ -93,7 +86,6 @@ func TestAccessTokenVerification(t *testing.T) {
 		t.Fatal("alg=none token accepted")
 	}
 
-	// wrong issuer
 	bad, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
 		Issuer: "evil", Subject: "u1", ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 	}).SignedString(secret)
@@ -104,8 +96,6 @@ func TestAccessTokenVerification(t *testing.T) {
 		t.Fatal("garbage accepted")
 	}
 }
-
-// ---- service ----
 
 func TestRegisterValidation(t *testing.T) {
 	svc, _ := newSvc(t)
@@ -166,7 +156,6 @@ func TestRefreshRotationAndReuseDetection(t *testing.T) {
 		t.Fatalf("rotation failed: %v", err)
 	}
 
-	// Replaying the old token is theft: it must fail AND kill the new token too.
 	if _, err := svc.Refresh(ctx, s0.RefreshToken); err == nil {
 		t.Fatal("reused token accepted")
 	}
@@ -188,7 +177,7 @@ func TestRefreshRejectsUnknownAndExpired(t *testing.T) {
 		t.Fatal("empty token accepted")
 	}
 
-	svc.now = func() time.Time { return time.Now().Add(-48 * time.Hour) } // issue already-expired tokens
+	svc.now = func() time.Time { return time.Now().Add(-48 * time.Hour) }
 	s, _ := svc.Register(ctx, "x@y.co", "a-long-enough-password", "X")
 	if _, err := svc.Refresh(ctx, s.RefreshToken); err == nil {
 		t.Fatal("expired token accepted")
@@ -209,8 +198,6 @@ func TestLogoutRevokesSession(t *testing.T) {
 		t.Fatalf("logout must be idempotent: %v", err)
 	}
 }
-
-// ---- handler ----
 
 func newHandler(t *testing.T) (http.Handler, *Handler) {
 	svc, _ := newSvc(t)
@@ -270,7 +257,6 @@ func TestHandlerWebUsesHttpOnlyCookie(t *testing.T) {
 		t.Fatalf("cookie flags wrong: %+v", c)
 	}
 
-	// Cookie alone, without the X-Client header, must NOT refresh (CSRF defence).
 	rec = post(r, "/refresh", `{}`, nil, c)
 	if rec.Code != 401 {
 		t.Fatalf("cookie without X-Client header must be rejected, got %d", rec.Code)
@@ -280,7 +266,6 @@ func TestHandlerWebUsesHttpOnlyCookie(t *testing.T) {
 		t.Fatalf("web refresh: %d %s", rec.Code, rec.Body)
 	}
 
-	// A failed web refresh clears the cookie.
 	rec = post(r, "/refresh", `{}`, map[string]string{"X-Client": "web"}, &http.Cookie{Name: refreshCookie, Value: "bogus"})
 	if rec.Code != 401 {
 		t.Fatalf("got %d", rec.Code)
@@ -357,11 +342,11 @@ func TestLoginThrottleAfterRepeatedFailures(t *testing.T) {
 			t.Fatalf("attempt %d: want 401, got %v", i, err)
 		}
 	}
-	// Even the right password is refused while throttled.
+
 	if _, err := svc.Login(ctx, "a@b.co", "a-long-enough-password"); err == nil || err.(*httpx.Error).Status != 429 {
 		t.Fatalf("want 429 while throttled, got %v", err)
 	}
-	// Another account is unaffected.
+
 	if _, err := svc.Login(ctx, "c@d.co", "another-long-password"); err != nil {
 		t.Fatalf("other account must not be throttled: %v", err)
 	}

@@ -1,11 +1,3 @@
-<#
-Starts CampusOS on this computer for a demo: PostgreSQL (Docker), the API and the website.
-  scripts\demo.ps1                 start (or report that it is already running)
-  scripts\demo.ps1 -ApiPort 8082 -WebPort 5190
-Stop with scripts\demo-stop.ps1. Logs and process ids are in .demo\ (git-ignored).
-Creates .env from .env.example with fresh random secrets if you have none; it never prints them.
-Nothing here is for production: see docs/deployment.md for that.
-#>
 param([int]$ApiPort = 8081, [int]$WebPort = 5180)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -38,7 +30,6 @@ function Wait-Http($url, $seconds) {
   return $false
 }
 
-# 0. Already running?
 $apiUp = Test-Pid (Join-Path $state 'api.pid'); $webUp = Test-Pid (Join-Path $state 'web.pid')
 if ($apiUp -and $webUp) {
   $cfg = Get-Content (Join-Path $state 'ports.txt') -Raw
@@ -47,7 +38,6 @@ if ($apiUp -and $webUp) {
 }
 if ($apiUp -or $webUp) { Fail 'Only part of the demo is running. Run scripts\demo-stop.ps1 first, then start again.' }
 
-# 1. Tools
 foreach ($t in 'docker', 'go', 'node', 'npm') {
   if (-not (Get-Command $t -ErrorAction SilentlyContinue)) { Fail "$t is not installed or not on PATH." }
 }
@@ -55,7 +45,6 @@ docker info *> $null
 if ($LASTEXITCODE -ne 0) { Fail 'Docker is not running. Start Docker Desktop, wait until it says running, then run this again.' }
 if (-not (Test-Path 'node_modules')) { Say 'Installing npm packages (first run only)...'; npm install --no-audit --no-fund; if ($LASTEXITCODE -ne 0) { Fail 'npm install failed.' } }
 
-# 2. .env
 if (-not (Test-Path '.env')) {
   Say 'No .env found: creating one with fresh random secrets (it stays on this computer, git ignores it).'
   $pw = New-Secret 18 $true
@@ -77,12 +66,10 @@ foreach ($v in 'POSTGRES_PASSWORD', 'JWT_SECRET', 'DATABASE_URL') {
   if (-not [Environment]::GetEnvironmentVariable($v)) { Fail "$v is empty in .env." }
 }
 
-# 3. Ports
 foreach ($p in $ApiPort, $WebPort) {
   if (Test-Port $p) { Fail "Port $p is already in use by another program. Choose others: scripts\demo.ps1 -ApiPort <n> -WebPort <n>" }
 }
 
-# 4. Database
 Say 'Starting PostgreSQL (Docker)...'
 docker compose up -d db
 if ($LASTEXITCODE -ne 0) { Fail 'docker compose could not start the database. Is another program using the database port (POSTGRES_PORT in .env)?' }
@@ -96,7 +83,6 @@ for ($i = 0; $i -lt 40; $i++) {
 }
 if (-not $ready) { Fail 'The database did not become ready in 40 seconds. Check: docker compose logs db' }
 
-# 5. API (built once, then run from .demo\)
 Say 'Building the API...'
 Push-Location (Join-Path $root 'services\api')
 go build -o (Join-Path $state 'api.exe') ./cmd/api
@@ -119,7 +105,6 @@ if (-not (Wait-Http "http://localhost:$ApiPort/readyz" 60)) {
   Fail 'The API did not become ready. See .demo\api.log and .demo\api.err.log.'
 }
 
-# 6. Website (Vite dev server; it proxies /api to the API, so no CORS setup is needed)
 $env:API_PROXY_TARGET = "http://localhost:$ApiPort"
 $web = Start-Process -FilePath 'cmd.exe' -WorkingDirectory $root -WindowStyle Hidden -PassThru `
   -RedirectStandardOutput (Join-Path $state 'web.cmd.log') -RedirectStandardError (Join-Path $state 'web.cmd.err.log') `

@@ -16,13 +16,13 @@ func TestBuildRevision(t *testing.T) {
 	}
 	in := RevisionInputs{
 		Mastery: []Mastery{
-			mastery("n1", "Cells", 10, true, ip(35), ip(20), ip(50), 0),     // weak: High 50 < 60
-			mastery("n2", "Genes", 12, true, ip(20), ip(8), ip(40), 0),      // weak and lower than n1 -> first
-			mastery("n3", "Ecosystems", 9, true, ip(55), ip(40), ip(70), 0), // High 70 >= 60: not weak
-			mastery("n4", "Orphan", 9, true, ip(10), ip(2), ip(30), 0),      // weak but no planner topic
-			mastery("n5", "Evo", 4, false, nil, nil, nil, 3),                // not enough evidence, 3 due
-			mastery("n6", "Enz", 8, true, ip(30), ip(15), ip(45), 0),        // weak but already planned
-			mastery("n7", "Nothing", 0, false, nil, nil, nil, 0),            // no evidence at all
+			mastery("n1", "Cells", 10, true, ip(35), ip(20), ip(50), 0),
+			mastery("n2", "Genes", 12, true, ip(20), ip(8), ip(40), 0),
+			mastery("n3", "Ecosystems", 9, true, ip(55), ip(40), ip(70), 0),
+			mastery("n4", "Orphan", 9, true, ip(10), ip(2), ip(30), 0),
+			mastery("n5", "Evo", 4, false, nil, nil, nil, 3),
+			mastery("n6", "Enz", 8, true, ip(30), ip(15), ip(45), 0),
+			mastery("n7", "Nothing", 0, false, nil, nil, nil, 0),
 		},
 		Links:   links,
 		Planned: map[string]string{"t6": "2026-01-05"},
@@ -32,7 +32,7 @@ func TestBuildRevision(t *testing.T) {
 	if len(rep.Items) != 3 {
 		t.Fatalf("want 3 suggestions, got %d: %+v", len(rep.Items), rep.Items)
 	}
-	// Weak topics first, lowest estimate first; then the due one.
+
 	if rep.Items[0].TopicID != "t2" || rep.Items[1].TopicID != "t1" || rep.Items[2].TopicID != "t5" {
 		t.Errorf("order = %s, %s, %s; want t2, t1, t5", rep.Items[0].TopicID, rep.Items[1].TopicID, rep.Items[2].TopicID)
 	}
@@ -42,7 +42,7 @@ func TestBuildRevision(t *testing.T) {
 	if rep.NotLinked != 1 || rep.AlreadyPlanned != 1 {
 		t.Errorf("not_linked=%d already_planned=%d; want 1 and 1", rep.NotLinked, rep.AlreadyPlanned)
 	}
-	// n1..n6 have answers or due questions; n7 has neither.
+
 	if rep.Considered != 6 {
 		t.Errorf("considered = %d, want 6", rep.Considered)
 	}
@@ -52,7 +52,7 @@ func TestBuildRevision(t *testing.T) {
 }
 
 func TestBuildRevisionNeverSuggestsBelowEvidence(t *testing.T) {
-	// A bad run on too few answers is not "weak": Enough is false, so nothing is suggested.
+
 	rep := BuildRevision(RevisionInputs{
 		Mastery: []Mastery{mastery("n1", "Cells", 2, false, nil, nil, nil, 0)},
 		Links:   map[string]TopicLink{"n1": {NodeID: "n1", TopicID: "t1", Topic: "Cells", Subject: "Biology"}},

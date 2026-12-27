@@ -89,13 +89,11 @@ func TestOptimisationLab(t *testing.T) {
 		t.Fatalf("meta: %v", meta)
 	}
 
-	// Validation.
 	call(422, "POST", "/optlab/experiments", tokA, map[string]any{"workload": "medium", "instances": 2, "repeats": 1, "evaluations": 200, "algorithms": []string{"ga"}})
 	call(422, "POST", "/optlab/experiments", tokA, map[string]any{"workload": "medium", "instances": 5, "repeats": 1, "evaluations": 200, "algorithms": []string{"greedy"}})
 	call(422, "POST", "/optlab/experiments", tokA, map[string]any{"workload": "heavy", "instances": 20, "repeats": 5, "evaluations": 5000, "algorithms": []string{"random", "ga", "pso", "gwo"}})
 	call(404, "GET", "/optlab/experiments/not-a-uuid", tokA, nil)
 
-	// A large run: second concurrent submission is refused, deleting cancels it.
 	big := map[string]any{"name": "big", "workload": "heavy", "instances": 20, "repeats": 3, "evaluations": 3000, "algorithms": []string{"ga", "pso", "gwo"}}
 	first := call(202, "POST", "/optlab/experiments", tokA, big)
 	firstID := str(first, "id")
@@ -103,7 +101,7 @@ func TestOptimisationLab(t *testing.T) {
 		t.Fatalf("status: %s", s)
 	}
 	call(409, "POST", "/optlab/experiments", tokA, big)
-	// A different user is not blocked.
+
 	other := call(202, "POST", "/optlab/experiments", tokB, map[string]any{"workload": "light", "instances": 5, "repeats": 1, "evaluations": 200, "algorithms": []string{"random"}})
 	otherID := str(other, "id")
 	call(404, "GET", "/optlab/experiments/"+firstID, tokB, nil)
@@ -130,11 +128,10 @@ func TestOptimisationLab(t *testing.T) {
 	}
 	wait(tokB, otherID)
 
-	// A small run on A, with custom weights.
 	small := map[string]any{"name": "  small   run ", "workload": "medium", "instances": 5, "repeats": 1, "evaluations": 200, "algorithms": []string{"ga"},
 		"custom_weights": map[string]any{"coverage": 1, "deadline": 1, "balance": 0, "switching": 0, "preference": 0, "revision": 0}}
 	var created map[string]any
-	for i := 0; i < 100; i++ { // the cancelled big run may still hold the slot for an instant
+	for i := 0; i < 100; i++ {
 		code, out := c.do("POST", "/optlab/experiments", tokA, small)
 		if code == 202 {
 			created = out
@@ -170,10 +167,9 @@ func TestOptimisationLab(t *testing.T) {
 			t.Errorf("missing %s in %v", a, algos)
 		}
 	}
-	// Same config reproduces the same hash.
+
 	call(204, "DELETE", "/optlab/experiments/"+otherID, tokB, nil)
 
-	// History is private.
 	if items := objs(call(200, "GET", "/optlab/experiments", tokA, nil), "items"); len(items) != 1 || str(items[0], "id") != id || str(items[0], "status") != "done" {
 		t.Fatalf("history A: %v", items)
 	}
@@ -182,7 +178,6 @@ func TestOptimisationLab(t *testing.T) {
 	}
 	call(404, "GET", "/optlab/experiments/"+id+"/export", tokB, nil)
 
-	// Exports.
 	code, ct, body := raw("/optlab/experiments/"+id+"/export?format=json", tokA)
 	if code != 200 || !strings.HasPrefix(ct, "application/json") || !strings.Contains(body, `"config_hash"`) {
 		t.Fatalf("json export: %d %s", code, ct)
@@ -200,11 +195,10 @@ func TestOptimisationLab(t *testing.T) {
 		t.Fatalf("bad format: %d", code)
 	}
 
-	// Stale recovery: a queued row left behind by a crash is failed on startup.
 	staleID := str(call(202, "POST", "/optlab/experiments", tokA, big), "id")
 	stop()
 	runner.Wait()
-	// The runner's shutdown path records the failure; FailStale covers a hard crash.
+
 	if _, err := pool.Exec(ctx, `UPDATE optlab_experiments SET status='running', error=NULL WHERE id=$1`, staleID); err != nil {
 		t.Fatal(err)
 	}

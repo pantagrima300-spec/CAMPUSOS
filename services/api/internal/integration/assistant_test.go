@@ -31,7 +31,6 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/migrations"
 )
 
-// fakeGen records what the model would have been sent and replies with a scripted answer.
 type fakeGen struct {
 	mu    sync.Mutex
 	calls int
@@ -62,8 +61,6 @@ func (f *fakeGen) snapshot() (int, assistant.GenRequest) {
 	return f.calls, f.last
 }
 
-// fakeEmb maps words to concept dimensions, so "factory" lands next to "mitochondria" with no shared
-// keyword. Every vector also has a constant component so none is the zero vector.
 type fakeEmb struct{}
 
 func (fakeEmb) Model() string { return "fake-embed" }
@@ -163,7 +160,7 @@ func TestAssistantEndToEnd(t *testing.T) {
 		mw := multipart.NewWriter(&buf)
 		h := make(textproto.MIMEHeader)
 		h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename=%q`, filename))
-		h.Set("Content-Type", "application/octet-stream") // the client's claim is never trusted
+		h.Set("Content-Type", "application/octet-stream")
 		part, _ := mw.CreatePart(h)
 		_, _ = part.Write(data)
 		for k, v := range fields {
@@ -183,12 +180,10 @@ func TestAssistantEndToEnd(t *testing.T) {
 		return resp.StatusCode, out
 	}
 
-	// --- authentication ---
 	for _, p := range []string{"/status", "/documents", "/conversations"} {
 		call(401, "GET", A(p), "", nil)
 	}
 
-	// --- status and consent gate ---
 	st := call(200, "GET", A("/status"), tokA, nil)
 	if st["generation"] != true || st["embeddings"] != true || st["consent"] != false || st["daily_remaining"] != 12.0 {
 		t.Fatalf("status: %v", st)
@@ -203,9 +198,8 @@ func TestAssistantEndToEnd(t *testing.T) {
 	}
 	call(403, "POST", A("/search"), tokA, map[string]any{"query": "atp"})
 	call(204, "PUT", A("/consent"), tokA, nil)
-	call(204, "PUT", A("/consent"), tokA, nil) // idempotent
+	call(204, "PUT", A("/consent"), tokA, nil)
 
-	// --- upload: validation ---
 	if code, out = upload(tokA, "tool.exe", []byte("MZ\x90\x00binary"), nil); code != 422 {
 		t.Fatalf("exe: %d %v", code, out)
 	}
@@ -231,7 +225,6 @@ func TestAssistantEndToEnd(t *testing.T) {
 		t.Fatalf("%d documents after only failed uploads", n)
 	}
 
-	// --- upload: success ---
 	code, doc := upload(tokA, "../../cells.txt", []byte(notes), map[string]string{"title": "  Cell   biology "})
 	if code != 201 {
 		t.Fatalf("upload: %d %v", code, doc)
@@ -250,7 +243,6 @@ func TestAssistantEndToEnd(t *testing.T) {
 		t.Fatalf("pdf chunks: %v", chunks)
 	}
 
-	// --- isolation: Bob can see and touch none of it ---
 	call(204, "PUT", A("/consent"), tokB, nil)
 	if n := len(list(call(200, "GET", A("/documents"), tokB, nil))); n != 0 {
 		t.Fatalf("Bob lists %d of Alice's documents", n)
@@ -271,7 +263,6 @@ func TestAssistantEndToEnd(t *testing.T) {
 		t.Fatal("model was called with another student's document selected")
 	}
 
-	// --- search: keyword path, then vector-only path (no shared keyword) ---
 	hits := list(call(200, "POST", A("/search"), tokA, map[string]any{"query": "Where is ATP produced?"}))
 	if len(hits) == 0 || !strings.Contains(str(hits[0].(map[string]any), "chunk", "content"), "ATP") {
 		t.Fatalf("keyword search: %v", hits)
@@ -282,7 +273,6 @@ func TestAssistantEndToEnd(t *testing.T) {
 	}
 	call(422, "POST", A("/search"), tokA, map[string]any{"query": "   "})
 
-	// --- ask: grounded answer with validated citations ---
 	conv := str(call(201, "POST", A("/conversations"), tokA, map[string]any{}), "id")
 	gen.set("Mitochondria produce ATP [1]. Also see [7].", nil)
 	ans := call(200, "POST", A("/conversations/"+conv+"/messages"), tokA, map[string]any{"content": "Where is ATP produced in the cell?", "document_ids": []string{docID}})
@@ -320,7 +310,6 @@ func TestAssistantEndToEnd(t *testing.T) {
 	call(404, "POST", A("/conversations/"+conv+"/messages"), tokB, map[string]any{"content": "hi"})
 	call(404, "DELETE", A("/conversations/"+conv), tokB, nil)
 
-	// --- basis labelling when the model cites nothing ---
 	gen.set("I think it is the nucleus.", nil)
 	ans = call(200, "POST", A("/conversations/"+conv+"/messages"), tokA, map[string]any{"content": "Where is ATP produced?", "document_ids": []string{docID}})
 	if ans["assistant_message"].(map[string]any)["basis"] != "insufficient" {
@@ -334,14 +323,12 @@ func TestAssistantEndToEnd(t *testing.T) {
 		t.Fatal("general-knowledge labelling rule missing")
 	}
 
-	// --- no evidence: the model is not called ---
 	n0, _ := gen.snapshot()
 	ans = call(200, "POST", A("/conversations/"+conv+"/messages"), tokA, map[string]any{"content": "zzzqx FAIL-EMBED quantum chromodynamics"})
 	if n1, _ := gen.snapshot(); n1 != n0 || ans["assistant_message"].(map[string]any)["basis"] != "insufficient" || len(ans["assistant_message"].(map[string]any)["sources"].([]any)) != 0 {
 		t.Fatalf("insufficient evidence must short-circuit: %v", ans)
 	}
 
-	// --- modes ---
 	gen.set("1. Q [1]\nAnswers: A [1]", nil)
 	call(200, "POST", A("/conversations/"+conv+"/messages"), tokA, map[string]any{"content": "quiz me", "mode": "quiz", "level": "beginner", "document_ids": []string{docID}})
 	if _, l := gen.snapshot(); !strings.Contains(l.System, "5 practice questions") || !strings.Contains(l.System, "beginner") {
@@ -356,7 +343,6 @@ func TestAssistantEndToEnd(t *testing.T) {
 	call(422, "POST", A("/conversations/"+conv+"/messages"), tokA, map[string]any{"content": strings.Repeat("a", 4001)})
 	call(400, "POST", A("/conversations/"+conv+"/messages"), tokA, map[string]any{"content": "x", "surprise": true})
 
-	// --- provider failure: 502, nothing saved, quota not consumed ---
 	rem := func() float64 { return call(200, "GET", A("/status"), tokA, nil)["daily_remaining"].(float64) }
 	beforeRem := rem()
 	nMsgs := len(call(200, "GET", A("/conversations/"+conv), tokA, nil)["messages"].([]any))
@@ -369,7 +355,6 @@ func TestAssistantEndToEnd(t *testing.T) {
 	}
 	gen.set(errors.New("x").Error()+" [1]", nil)
 
-	// --- daily limit: 12 in total, then 429 ---
 	used := 12 - int(rem())
 	for i := used; i < 12; i++ {
 		call(200, "POST", A("/conversations/"+conv+"/messages"), tokA, map[string]any{"content": fmt.Sprintf("ATP question %d", i)})
@@ -379,7 +364,6 @@ func TestAssistantEndToEnd(t *testing.T) {
 		t.Fatalf("remaining: %v", rem())
 	}
 
-	// --- document editing, reprocess and deletion controls ---
 	d2 := call(200, "PATCH", A("/documents/"+docID), tokA, map[string]any{"title": "Cells (revised)"})
 	if d2["title"] != "Cells (revised)" {
 		t.Fatalf("rename: %v", d2)
@@ -389,7 +373,7 @@ func TestAssistantEndToEnd(t *testing.T) {
 	if re["chunk_count"] != doc["chunk_count"] || re["embedding_model"] != "fake-embed" {
 		t.Fatalf("reprocess: %v", re)
 	}
-	// Reprocessing replaced the chunks, so earlier citations of them no longer resolve.
+
 	for _, m := range call(200, "GET", A("/conversations/"+conv), tokA, nil)["messages"].([]any) {
 		if len(m.(map[string]any)["sources"].([]any)) != 0 {
 			t.Fatal("a source points at a chunk that no longer exists")
@@ -412,9 +396,8 @@ func TestAssistantEndToEnd(t *testing.T) {
 		t.Fatalf("deleted document still searchable (%d)", n)
 	}
 
-	// --- revoking consent blocks further use ---
 	call(204, "DELETE", A("/consent"), tokA, nil)
-	// Security-relevant actions leave a trace made of an action name and an id, never content.
+
 	for _, action := range []string{"doc.uploaded:" + docID, "doc.deleted:" + docID} {
 		var n int
 		_ = pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action = $1`, action).Scan(&n)
@@ -431,7 +414,6 @@ func TestAssistantEndToEnd(t *testing.T) {
 	call(403, "POST", A("/conversations/"+conv+"/messages"), tokA, map[string]any{"content": "hi"})
 	call(403, "POST", A("/documents/"+pdfID+"/reprocess"), tokA, nil)
 
-	// --- conversation deletion, then account deletion removes everything ---
 	call(204, "DELETE", A("/conversations/"+conv), tokA, nil)
 	call(404, "GET", A("/conversations/"+conv), tokA, nil)
 	if _, err := pool.Exec(ctx, `DELETE FROM users WHERE email = $1`, emailA); err != nil {

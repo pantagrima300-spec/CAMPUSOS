@@ -14,41 +14,31 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/httpx"
 )
 
-// Assistant actions: the model may PROPOSE a small, fixed set of changes. A proposal is a stored row; nothing
-// happens until the student confirms it, and confirming runs the same validated API call the app's own form
-// makes, as that student (their Authorization header is replayed against the router). The model never chooses
-// a URL, a user, or a method, and its prose is never shown as the description of what will happen: the card
-// text is rendered by this file from the validated fields.
-
 const (
 	maxActionsPerMessage = 3
 	actionTTL            = 15 * time.Minute
-	actionsPerDay        = 40 // confirmed-or-not proposals a student can accumulate per rolling day
+	actionsPerDay        = 40
 )
 
-// ActionField is one labelled value on a confirmation card.
 type ActionField struct {
 	Label string `json:"label"`
 	Value string `json:"value"`
 }
 
-// actionParams is what is stored for a proposal. Body is the exact JSON sent to the API on confirmation.
 type actionParams struct {
 	Body   map[string]any `json:"body,omitempty"`
 	Fields []ActionField  `json:"fields"`
-	To     string         `json:"to,omitempty"` // navigate only
+	To     string         `json:"to,omitempty"`
 }
 
-// NewAction is a validated proposal, ready to store.
 type NewAction struct {
 	Kind          string
 	Params        actionParams
 	Summary       string
-	Status        string // "info" (a link) or "proposed"
+	Status        string
 	FromDocuments bool
 }
 
-// ActionView is a proposal as the client sees it.
 type ActionView struct {
 	ID            string        `json:"id"`
 	Kind          string        `json:"kind"`
@@ -61,12 +51,10 @@ type ActionView struct {
 	ExpiresAt     time.Time     `json:"expires_at"`
 }
 
-// SubjectRef is a subject the model may refer to by id.
 type SubjectRef struct {
 	ID, Name string
 }
 
-// navTargets are the only places a navigate proposal may point (the app's own pages).
 var navTargets = map[string]string{
 	"/academics": "Academics overview", "/academics/subjects": "Subjects", "/academics/timetable": "Timetable",
 	"/academics/assignments": "Assignments", "/academics/exams": "Exams", "/academics/attendance": "Attendance Tracker",
@@ -99,7 +87,6 @@ func actionTools() []Tool {
 	}
 }
 
-// actionsPrompt is appended to the system prompt when actions are on.
 func actionsPrompt(subjects []SubjectRef, now time.Time) string {
 	var b strings.Builder
 	b.WriteString("ACTIONS. You can propose actions with the provided tools. You never run them: the student sees each proposal and must confirm it.\n")
@@ -135,8 +122,6 @@ func cleanText(s string, max int) (string, bool) {
 	return s, n >= 1 && n <= max
 }
 
-// buildActions validates the model's proposals. Anything that does not pass is dropped silently: a bad
-// proposal costs the student nothing and nothing is stored for it.
 func buildActions(calls []ToolCall, subjects map[string]string, now time.Time, fromDocs bool) []NewAction {
 	var out []NewAction
 	for _, c := range calls {
@@ -222,27 +207,22 @@ func buildAction(c ToolCall, subjects map[string]string, fromDocs bool) (NewActi
 	return a, true
 }
 
-// route is the fixed API call a confirmed action makes. It is not derived from model output.
 var routes = map[string]struct{ method, path string }{
 	"create_assignment": {http.MethodPost, "/api/v1/academics/assignments"},
 	"create_exam":       {http.MethodPost, "/api/v1/academics/exams"},
 	"add_study_topic":   {http.MethodPost, "/api/v1/planner/topics"},
 }
 
-// SetDispatcher gives the handler the full API router (with its middleware) so confirmed actions can be run
-// through the same endpoints the app uses. Without it actions are not offered to the student.
 func (h *Handler) SetDispatcher(d http.Handler) { h.dispatch = d }
 
 func (h *Handler) actionsOn() bool { return h.dispatch != nil }
 
-// run replays one API call as the student who made the confirm request.
 func (h *Handler) run(r *http.Request, method, path string, body any) (status int, message string) {
 	buf, err := json.Marshal(body)
 	if err != nil {
 		return 0, "could not prepare the request"
 	}
-	// A fresh context, not the confirm request's: that one carries the router's matched-route state, which would
-	// make the router resolve this call against the wrong path.
+
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, path, bytes.NewReader(buf))
@@ -265,7 +245,7 @@ func (h *Handler) run(r *http.Request, method, path string, body any) (status in
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &env)
 	msg := env.Error.Message
-	for _, f := range env.Error.Fields { // the first field message is the useful one
+	for _, f := range env.Error.Fields {
 		msg = f
 		break
 	}
@@ -277,8 +257,6 @@ func (h *Handler) run(r *http.Request, method, path string, body any) (status in
 	}
 	return rec.Code, msg
 }
-
-// ---- endpoints ----
 
 func (h *Handler) confirmAction(w http.ResponseWriter, r *http.Request, uid string) {
 	id, ok := pathID(w, r)
@@ -346,7 +324,7 @@ func (h *Handler) cancelAction(w http.ResponseWriter, r *http.Request, uid strin
 	}
 	if !done {
 		if _, err := h.store.GetActionView(r.Context(), uid, id); err != nil {
-			h.fail(w, r, err) // ErrNotFound for a missing or someone else's proposal: 404, same as confirm
+			h.fail(w, r, err)
 			return
 		}
 		httpx.WriteError(w, httpx.Conflict("action_already_decided", "this proposal is not waiting for a decision"))
@@ -368,7 +346,6 @@ const (
 	claimDecided
 )
 
-// storedAction is a claimed proposal.
 type storedAction struct {
 	Kind   string
 	params actionParams

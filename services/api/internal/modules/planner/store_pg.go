@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// PGStore filters every statement by user_id; ids alone never address a row.
 type PGStore struct{ pool *pgxpool.Pool }
 
 func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
@@ -31,8 +30,6 @@ func mapErr(err error) error {
 	}
 	return err
 }
-
-// ---- topics ----
 
 func (s *PGStore) TopicStates(ctx context.Context, uid, subjectID, rangeStart, rangeEnd string) ([]TopicState, error) {
 	rows, err := s.pool.Query(ctx, `
@@ -112,13 +109,12 @@ func (s *PGStore) DeleteTopic(ctx context.Context, uid, id string) error {
 	return nil
 }
 
-// ImportTopics inserts titles in one transaction; titles that already exist for the subject are skipped.
 func (s *PGStore) ImportTopics(ctx context.Context, uid, subjectID string, titles []string) (int, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
+	defer tx.Rollback(ctx)
 
 	var owned bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM subjects WHERE id=$2::uuid AND user_id=$1::uuid)`, uid, subjectID).Scan(&owned); err != nil {
@@ -146,8 +142,6 @@ func (s *PGStore) ImportTopics(ctx context.Context, uid, subjectID string, title
 	}
 	return created, tx.Commit(ctx)
 }
-
-// ---- settings ----
 
 func (s *PGStore) GetSettings(ctx context.Context, uid string) (SettingsDTO, bool, error) {
 	out := SettingsDTO{MaxMinutesPerDay: DefaultSettings.MaxMinutesPerDay, SessionMinutes: DefaultSettings.SessionMinutes, BreakMinutes: DefaultSettings.BreakMinutes, Windows: []Window{}}
@@ -181,7 +175,7 @@ func (s *PGStore) PutSettings(ctx context.Context, uid string, in SettingsDTO) e
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO planner_settings (user_id, max_minutes_per_day, session_minutes, break_minutes) VALUES ($1::uuid, $2, $3, $4)
 		 ON CONFLICT (user_id) DO UPDATE SET max_minutes_per_day=EXCLUDED.max_minutes_per_day, session_minutes=EXCLUDED.session_minutes, break_minutes=EXCLUDED.break_minutes`,
@@ -199,8 +193,6 @@ func (s *PGStore) PutSettings(ctx context.Context, uid string, in SettingsDTO) e
 	}
 	return tx.Commit(ctx)
 }
-
-// ---- schedule inputs and sessions ----
 
 func (s *PGStore) ClassIntervals(ctx context.Context, uid string) (map[int][]Interval, error) {
 	rows, err := s.pool.Query(ctx, `SELECT day_of_week, to_char(start_time,'HH24:MI'), to_char(end_time,'HH24:MI') FROM timetable_slots WHERE user_id=$1::uuid`, uid)
@@ -254,13 +246,12 @@ func (s *PGStore) SessionsInRange(ctx context.Context, uid, start, end string) (
 	return out, rows.Err()
 }
 
-// ReplacePlanned atomically swaps the planned (not done, not skipped) sessions of a date range.
 func (s *PGStore) ReplacePlanned(ctx context.Context, uid, start, end string, placed []Placed) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, `DELETE FROM study_sessions WHERE user_id=$1::uuid AND status='planned' AND on_date >= $2::date AND on_date < $3::date`, uid, start, end); err != nil {
 		return err
 	}
@@ -274,13 +265,12 @@ func (s *PGStore) ReplacePlanned(ctx context.Context, uid, start, end string, pl
 	return tx.Commit(ctx)
 }
 
-// SetSessionStatus updates a session. Completing one also records that the topic was studied.
 func (s *PGStore) SetSessionStatus(ctx context.Context, uid, id, status string) (Session, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Session{}, err
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	var topicID, onDate string
 	err = tx.QueryRow(ctx, `UPDATE study_sessions SET status=$3 WHERE id=$2::uuid AND user_id=$1::uuid RETURNING topic_id::text, to_char(on_date,'YYYY-MM-DD')`, uid, id, status).Scan(&topicID, &onDate)
 	if err != nil {

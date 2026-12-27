@@ -80,7 +80,7 @@ describe("Learning profile", () => {
     expect(screen.getByText(/Practise on at least 3 different days/)).toBeInTheDocument();
     expect(screen.getByText("Needs 5 finished sessions.")).toBeInTheDocument();
     expect(screen.getByText(/not in any study room/)).toBeInTheDocument();
-    expect(screen.queryByText(/%/)).toBeNull(); // no invented percentages anywhere
+    expect(screen.queryByText(/%/)).toBeNull();
   }, 20000);
 
   it("shows planner progress and practice accuracy separately, estimates with their range, and a suggestion with its evidence", async () => {
@@ -106,7 +106,7 @@ describe("Learning profile", () => {
     });
     renderAt("/profile/learning");
     const box = await screen.findByRole("checkbox", { name: /Active days this week/ }, T);
-    expect(box).not.toBeChecked(); // private by default
+    expect(box).not.toBeChecked();
     await userEvent.click(box);
     await waitFor(() => expect(api.calls.some((c) => c.key === `PUT /learning/sharing/${ROOM}`)).toBe(true), T);
     expect(api.calls.find((c) => c.key === `PUT /learning/sharing/${ROOM}`)?.body).toEqual({ metrics: ["weekly_active_days"] });

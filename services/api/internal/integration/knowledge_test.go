@@ -88,7 +88,6 @@ func TestKnowledgeGraphEndToEnd(t *testing.T) {
 		}
 	}
 
-	// ---- import: everything lands as a suggestion ----
 	text := "Unit 1: Foundations\n1. Pointers\n2. Arrays\n2.1 Indexing\n"
 	call(422, "POST", K("/import"), tokA, map[string]any{"subject_id": ds, "text": "   "})
 	imp := call(201, "POST", K("/import"), tokA, map[string]any{"subject_id": ds, "text": text})
@@ -118,7 +117,6 @@ func TestKnowledgeGraphEndToEnd(t *testing.T) {
 	}
 	pointers, arrays, indexing := str(byTitle["Pointers"], "id"), str(byTitle["Arrays"], "id"), str(byTitle["Indexing"], "id")
 
-	// ---- isolation ----
 	call(404, "GET", K("/graph?subject_id="+ds), tokB, nil)
 	call(404, "POST", K("/import"), tokB, map[string]any{"subject_id": ds, "text": "Unit 1"})
 	call(404, "PUT", K("/nodes/"+arrays+"/status"), tokB, map[string]any{"status": "confirmed"})
@@ -132,7 +130,6 @@ func TestKnowledgeGraphEndToEnd(t *testing.T) {
 		t.Fatalf("B sees: %v", gb)
 	}
 
-	// ---- constraints in the database itself ----
 	if _, err := pool.Exec(ctx, `INSERT INTO knowledge_nodes (user_id, subject_id, kind, title, origin, status)
 		SELECT user_id, id, 'topic', 'forged', 'student', 'suggested' FROM subjects WHERE id = $1::uuid`, ds); err == nil {
 		t.Fatal("a student-made node must not be allowed to be merely suggested")
@@ -142,7 +139,6 @@ func TestKnowledgeGraphEndToEnd(t *testing.T) {
 		t.Fatal("an edge between two students' nodes must be impossible")
 	}
 
-	// ---- prerequisites, gaps and the confirmed-only rule ----
 	gaps := call(200, "GET", K("/gaps?subject_id="+ds), tokA, nil)
 	if len(list2(gaps, "gaps")) != 0 {
 		t.Fatalf("no confirmed relationships yet: %v", gaps)
@@ -165,10 +161,10 @@ func TestKnowledgeGraphEndToEnd(t *testing.T) {
 	if len(pre) != 2 || pre[0].(map[string]any)["depth"] != 1.0 || pre[1].(map[string]any)["depth"] != 2.0 || pre[1].(map[string]any)["all_confirmed"] != true {
 		t.Fatalf("transitive prerequisites: %v", pre)
 	}
-	if rep := call(200, "GET", K("/gaps?subject_id="+ds), tokA, nil); rep["unlinked_prerequisites"] != 1.0 { // Memory has no planner topic
+	if rep := call(200, "GET", K("/gaps?subject_id="+ds), tokA, nil); rep["unlinked_prerequisites"] != 1.0 {
 		t.Fatalf("unlinked: %v", rep)
 	}
-	// A suggested prerequisite is visible only when asked for, and never counts as confirmed.
+
 	if _, err := pool.Exec(ctx, `INSERT INTO knowledge_edges (user_id, from_id, to_id, kind, origin, method, confidence, status)
 		SELECT user_id, $1::uuid, $2::uuid, 'REQUIRES', 'extracted', 'test', 0.4, 'suggested' FROM knowledge_nodes WHERE id = $1::uuid`, indexing, pointers); err != nil {
 		t.Fatal(err)
@@ -180,22 +176,21 @@ func TestKnowledgeGraphEndToEnd(t *testing.T) {
 		t.Fatalf("include_suggested: %v", p)
 	}
 
-	// ---- structural rules ----
-	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": memory, "to_id": arrays, "kind": "REQUIRES"})   // cycle through the chain
-	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": pointers, "to_id": arrays, "kind": "REQUIRES"}) // direct cycle
-	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": arrays, "to_id": pointers, "kind": "REQUIRES"}) // duplicate
+	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": memory, "to_id": arrays, "kind": "REQUIRES"})
+	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": pointers, "to_id": arrays, "kind": "REQUIRES"})
+	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": arrays, "to_id": pointers, "kind": "REQUIRES"})
 	unit2 := str(call(201, "POST", K("/nodes"), tokA, map[string]any{"subject_id": ds, "kind": "unit", "title": "Unit 2"}), "id")
-	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": unit2, "to_id": arrays, "kind": "CONTAINS"})   // already has a parent
-	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": indexing, "to_id": unit2, "kind": "CONTAINS"}) // a subtopic cannot contain a unit
+	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": unit2, "to_id": arrays, "kind": "CONTAINS"})
+	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": indexing, "to_id": unit2, "kind": "CONTAINS"})
 	osNode := str(call(201, "POST", K("/nodes"), tokA, map[string]any{"subject_id": osub, "kind": "topic", "title": "Memory management"}), "id")
-	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": unit2, "to_id": osNode, "kind": "CONTAINS"}) // not across subjects
+	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": unit2, "to_id": osNode, "kind": "CONTAINS"})
 	call(201, "POST", K("/edges"), tokA, map[string]any{"from_id": osNode, "to_id": pointers, "kind": "RELATED_TO"})
-	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": pointers, "to_id": osNode, "kind": "RELATED_TO"}) // symmetric duplicate
+	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": pointers, "to_id": osNode, "kind": "RELATED_TO"})
 	if g = call(200, "GET", K("/graph?subject_id="+ds), tokA, nil); len(list2(g, "external")) != 1 {
 		t.Fatalf("cross-subject neighbour should be listed as external: %v", g["external"])
 	}
 	call(422, "POST", K("/nodes"), tokA, map[string]any{"subject_id": ds, "kind": "topic", "title": "x", "parent_id": "nope"})
-	call(409, "POST", K("/nodes"), tokA, map[string]any{"subject_id": ds, "kind": "concept", "title": "memory"}) // duplicate title, any case
+	call(409, "POST", K("/nodes"), tokA, map[string]any{"subject_id": ds, "kind": "concept", "title": "memory"})
 	child := call(201, "POST", K("/nodes"), tokA, map[string]any{"subject_id": ds, "kind": "topic", "title": "Linked lists", "parent_id": unit2})
 	if child["origin"] != "student" || child["status"] != "confirmed" {
 		t.Fatalf("student node: %v", child)
@@ -203,7 +198,6 @@ func TestKnowledgeGraphEndToEnd(t *testing.T) {
 	call(422, "PUT", K("/nodes/"+str(child, "id")+"/status"), tokA, map[string]any{"status": "suggested"})
 	call(404, "PUT", K("/nodes/"+str(child, "id")), tokA, map[string]any{"title": "Linked lists", "topic_id": "11111111-1111-4111-8111-111111111111"})
 
-	// ---- review ----
 	n := call(200, "PUT", K("/nodes/"+indexing+"/status"), tokA, map[string]any{"status": "confirmed"})
 	if n["status"] != "confirmed" || n["origin"] != "extracted" {
 		t.Fatalf("confirming keeps provenance: %v", n)
@@ -216,19 +210,18 @@ func TestKnowledgeGraphEndToEnd(t *testing.T) {
 	if gaps = call(200, "GET", K("/gaps?subject_id="+ds), tokA, nil); len(list2(gaps, "gaps")) != 0 {
 		t.Fatalf("a rejected node leaves no gaps: %v", gaps)
 	}
-	if p := list(call(200, "GET", K("/nodes/"+pointers+"/prerequisites"), tokA, nil)); len(p) != 1 { // still needs Memory
+	if p := list(call(200, "GET", K("/nodes/"+pointers+"/prerequisites"), tokA, nil)); len(p) != 1 {
 		t.Fatalf("prerequisites after reject: %v", p)
 	}
-	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": arrays, "to_id": memory, "kind": "REQUIRES"}) // rejected node
+	call(409, "POST", K("/edges"), tokA, map[string]any{"from_id": arrays, "to_id": memory, "kind": "REQUIRES"})
 	var rejectedEdge string
 	if err := pool.QueryRow(ctx, `SELECT id::text FROM knowledge_edges WHERE from_id = $1::uuid AND to_id = $2::uuid AND kind = 'REQUIRES'`, arrays, pointers).Scan(&rejectedEdge); err != nil {
 		t.Fatal(err)
 	}
-	call(409, "PUT", K("/edges/"+rejectedEdge+"/status"), tokA, map[string]any{"status": "confirmed"}) // cannot revive onto a rejected node
+	call(409, "PUT", K("/edges/"+rejectedEdge+"/status"), tokA, map[string]any{"status": "confirmed"})
 	call(200, "PUT", K("/nodes/"+arrays+"/status"), tokA, map[string]any{"status": "confirmed"})
 	call(200, "PUT", K("/edges/"+rejectedEdge+"/status"), tokA, map[string]any{"status": "confirmed"})
 
-	// ---- bulk review: first settle what the import above left suggested, so the counts below are exact ----
 	call(200, "POST", K("/bulk"), tokA, map[string]any{"subject_id": ds, "action": "confirm_suggested"})
 	call(201, "POST", K("/import"), tokA, map[string]any{"subject_id": ds, "text": "Unit 9\nTrees"})
 	b := call(200, "POST", K("/bulk"), tokA, map[string]any{"subject_id": ds, "action": "discard_suggested"})
@@ -242,33 +235,30 @@ func TestKnowledgeGraphEndToEnd(t *testing.T) {
 	}
 	call(422, "POST", K("/bulk"), tokA, map[string]any{"subject_id": ds, "action": "nuke"})
 
-	// ---- caps ----
 	savedNodes := knowledge.MaxNodes
 	knowledge.MaxNodes = 0
 	call(409, "POST", K("/nodes"), tokA, map[string]any{"subject_id": ds, "kind": "topic", "title": "Over the cap"})
 	call(409, "POST", K("/import"), tokA, map[string]any{"subject_id": ds, "text": "Another"})
 	knowledge.MaxNodes = savedNodes
 
-	// ---- delete cascades ----
 	call(204, "DELETE", K("/nodes/"+pointers), tokA, nil)
 	var left int
 	if err := pool.QueryRow(ctx, `SELECT count(*)::int FROM knowledge_edges WHERE from_id = $1::uuid OR to_id = $1::uuid`, pointers).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("edges left: %d %v", left, err)
 	}
 	call(404, "DELETE", K("/nodes/"+pointers), tokA, nil)
-	// Deleting the planner topic keeps the node and only unlinks it.
+
 	call(204, "DELETE", "/planner/topics/"+tArrays, tokA, nil)
 	if err := pool.QueryRow(ctx, `SELECT count(*)::int FROM knowledge_nodes WHERE id = $1::uuid AND topic_id IS NULL`, arrays).Scan(&left); err != nil || left != 1 {
 		t.Fatalf("node should survive topic deletion unlinked: %d %v", left, err)
 	}
-	// Deleting a subject takes its graph with it.
+
 	call(204, "DELETE", "/academics/subjects/"+osub, tokA, nil)
 	if err := pool.QueryRow(ctx, `SELECT count(*)::int FROM knowledge_nodes WHERE id = $1::uuid`, osNode).Scan(&left); err != nil || left != 0 {
 		t.Fatalf("subject deletion should remove its nodes: %d %v", left, err)
 	}
 }
 
-// The down migration is applied by hand, so prove it works (inside a transaction that is rolled back).
 func TestKnowledgeDownMigration(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
@@ -283,7 +273,7 @@ func TestKnowledgeDownMigration(t *testing.T) {
 	if _, err := database.Migrate(ctx, pool, migrations.FS); err != nil {
 		t.Fatal(err)
 	}
-	// Rollbacks run newest first: 0015 and 0013 depend on the tables 0012 creates.
+
 	var sqlText []byte
 	for _, f := range []string{"0015_pyq", "0013_knowledge_links", "0012_knowledge_graph"} {
 		b, err := os.ReadFile("../../migrations/down/" + f + ".down.sql")
@@ -297,7 +287,7 @@ func TestKnowledgeDownMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx) //nolint:errcheck
+	defer tx.Rollback(ctx)
 	if _, err := tx.Exec(ctx, string(sqlText)); err != nil {
 		t.Fatalf("down migration: %v", err)
 	}

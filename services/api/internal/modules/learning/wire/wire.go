@@ -1,5 +1,3 @@
-// Package wire adapts the adaptive and diagnosis modules to the narrow read-only functions the learning
-// profile needs, so the learning package itself imports neither.
 package wire
 
 import (

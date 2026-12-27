@@ -104,7 +104,7 @@ func TestLearningSharing(t *testing.T) {
 	}
 
 	call(401, "GET", "/learning/sharing", "", nil)
-	// Private by default.
+
 	mine := objs(call(200, "GET", "/learning/sharing", tokA, nil), "rooms")
 	if len(mine) != 1 || len(list2(mine[0], "metrics")) != 0 {
 		t.Fatalf("default is not private: %v", mine)
@@ -112,13 +112,12 @@ func TestLearningSharing(t *testing.T) {
 	if len(view(tokB)) != 0 {
 		t.Fatal("a member saw data nobody shared")
 	}
-	// Validation and membership.
+
 	call(422, "PUT", "/learning/sharing/"+room, tokA, map[string]any{"metrics": []string{"mastery"}})
 	call(404, "PUT", "/learning/sharing/"+room, tokC, map[string]any{"metrics": []string{"weekly_active_days"}})
 	call(404, "PUT", "/learning/sharing/not-a-uuid", tokA, map[string]any{"metrics": []string{}})
 	call(404, "GET", "/learning/rooms/"+room, tokC, nil)
 
-	// Share one metric: the other member sees exactly that.
 	call(204, "PUT", "/learning/sharing/"+room, tokA, map[string]any{"metrics": []string{"weekly_active_days"}})
 	var shared int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action = $1`, "learning.sharing:"+room+":weekly_active_days").Scan(&shared)
@@ -139,12 +138,11 @@ func TestLearningSharing(t *testing.T) {
 			t.Fatalf("leaked %q: %s", leak, raw)
 		}
 	}
-	// The sharer sees themselves marked "you".
+
 	if me := view(tokA); len(me) != 1 || me[0]["you"] != true {
 		t.Fatalf("self view: %v", me)
 	}
 
-	// A block in either direction hides the sharer from that viewer.
 	if _, err := pool.Exec(ctx, `INSERT INTO user_blocks (blocker_id, blocked_id) VALUES ($1::uuid, $2::uuid)`, uidB, uidA); err != nil {
 		t.Fatal(err)
 	}
@@ -155,13 +153,11 @@ func TestLearningSharing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Replacing with an empty list stops sharing.
 	call(204, "PUT", "/learning/sharing/"+room, tokA, map[string]any{"metrics": []string{}})
 	if len(view(tokB)) != 0 {
 		t.Fatal("still shared after turning it off")
 	}
 
-	// Leaving the room ends visibility and deletes the choice.
 	call(204, "PUT", "/learning/sharing/"+room, tokA, map[string]any{"metrics": []string{"weekly_active_days", "weekly_study_minutes"}})
 	if len(view(tokB)) != 1 {
 		t.Fatal("share not visible")

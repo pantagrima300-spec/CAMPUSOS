@@ -6,30 +6,26 @@ import (
 	"unicode/utf8"
 )
 
-// Page is extracted text with its page number (0 when the format has no pages).
 type Page struct {
 	Number int
 	Text   string
 }
 
-// Chunk is a bounded piece of one page, ready to index.
 type Chunk struct {
 	Index   int
-	Page    int // 0 = none
+	Page    int
 	Content string
 }
 
 const (
-	chunkTarget  = 900  // characters: start a new chunk once the next paragraph would pass this
-	chunkMax     = 1200 // hard bound, well under the 4000-character column limit
-	chunkOverlap = 150  // trailing characters repeated at the start of the next chunk on the same page
-	MaxChunks    = 600  // per document: bounds embedding cost and processing time
+	chunkTarget  = 900
+	chunkMax     = 1200
+	chunkOverlap = 150
+	MaxChunks    = 600
 )
 
 var ErrTooManyChunks = errors.New("document is too large to process")
 
-// ChunkPages splits pages into overlapping, bounded chunks. Chunks never span pages, so a page
-// reference is always exact. The output is deterministic.
 func ChunkPages(pages []Page) ([]Chunk, error) {
 	var out []Chunk
 	for _, p := range pages {
@@ -50,8 +46,6 @@ func ChunkPages(pages []Page) ([]Chunk, error) {
 	return out, nil
 }
 
-// normalise strips NULs and control characters, repairs invalid UTF-8 and collapses runs of spaces,
-// keeping paragraph breaks (blank lines) as the unit the splitter works on.
 func normalise(s string) string {
 	s = strings.ToValidUTF8(s, "")
 	s = strings.Map(func(r rune) rune {
@@ -77,7 +71,7 @@ func splitPage(text string) []string {
 	}
 	var paras []string
 	for _, p := range strings.Split(text, "\n\n") {
-		// PDFs and wrapped text use single newlines inside a paragraph.
+
 		p = strings.TrimSpace(strings.ReplaceAll(p, "\n", " "))
 		if p != "" {
 			paras = append(paras, p)
@@ -106,8 +100,6 @@ func splitPage(text string) []string {
 	return out
 }
 
-// boundedParts returns p unchanged when it fits, otherwise splits at sentence ends and, failing
-// that, at word boundaries, so no part exceeds chunkMax - chunkOverlap (room for the overlap prefix).
 func boundedParts(p string) []string {
 	limit := chunkMax - chunkOverlap - 1
 	if len(p) <= limit {
@@ -126,8 +118,6 @@ func boundedParts(p string) []string {
 	return out
 }
 
-// lastBoundary finds a cut point <= limit bytes: after a sentence end if one exists in the back
-// half, else at a space, else at a rune boundary.
 func lastBoundary(s string, limit int) int {
 	window := s[:limit]
 	if i := strings.LastIndexAny(window, ".!?"); i >= limit/2 && i+1 < len(s) && s[i+1] == ' ' {
@@ -143,7 +133,6 @@ func lastBoundary(s string, limit int) int {
 	return cut
 }
 
-// tail returns up to n bytes from the end of s, starting at a word boundary.
 func tail(s string, n int) string {
 	if len(s) <= n {
 		return s

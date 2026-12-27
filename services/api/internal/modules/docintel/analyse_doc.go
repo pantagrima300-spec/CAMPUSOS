@@ -6,9 +6,8 @@ import (
 	"github.com/AgrimaPant/campusos/services/api/internal/modules/knowledge"
 )
 
-// Item is one extracted suggestion with provenance.
 type Item struct {
-	Kind           string  `json:"kind"` // heading, syllabus_item, metadata
+	Kind           string  `json:"kind"`
 	Level          string  `json:"level"`
 	Position       int     `json:"position"`
 	ParentPosition *int    `json:"parent_position"`
@@ -27,10 +26,6 @@ type Analysis struct {
 	Status         string         `json:"status"`
 }
 
-// Analyse runs the whole engine on a document's pages (1-based numbering is assigned here). The syllabus
-// outline is only suggested for documents classified as syllabus; a student who overrides the type to
-// syllabus triggers it on the next analysis. Status is needs_review when there is anything for the student
-// to confirm or any page looks unreliable.
 func Analyse(pages []string, method string, typeOverride string) Analysis {
 	a := Analysis{Pages: []PageInfo{}, Items: []Item{}}
 	for i, t := range pages {
@@ -91,7 +86,6 @@ func clip(s string) string {
 	return string(r)
 }
 
-// pageOf returns the first page whose text contains the title (1-based), or 1 when it cannot be located.
 func pageOf(pages []string, title string) int {
 	t := strings.TrimSpace(title)
 	if t == "" {

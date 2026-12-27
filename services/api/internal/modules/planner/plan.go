@@ -10,11 +10,10 @@ import (
 
 type planParams struct {
 	weekStart time.Time
-	today     time.Time // local date of the student
-	nowMin    int       // local minutes since midnight
+	today     time.Time
+	nowMin    int
 }
 
-// parsePlanParams reads week_start (YYYY-MM-DD) and now_local (YYYY-MM-DDTHH:MM, the student's wall clock).
 func parsePlanParams(w http.ResponseWriter, weekStart, nowLocal string) (planParams, bool) {
 	var p planParams
 	ws, err := time.Parse("2006-01-02", weekStart)
@@ -54,8 +53,6 @@ func (h *Handler) getPlan(w http.ResponseWriter, r *http.Request, uid string) {
 	httpx.WriteJSON(w, http.StatusOK, view)
 }
 
-// buildView assembles sessions and the explicit list of work that is not scheduled.
-// reasons, when given (just after generation), explains each unscheduled topic precisely.
 func (h *Handler) buildView(r *http.Request, uid string, p planParams, reasons map[string]string) (PlanView, error) {
 	ctx := r.Context()
 	start, end := p.weekStart.Format(fmtDate), p.end().Format(fmtDate)
@@ -167,10 +164,10 @@ func (h *Handler) generate(w http.ResponseWriter, r *http.Request, uid string) {
 		case d.Before(p.today):
 			day.Skip = true
 		case d.Equal(p.today):
-			day.From = (p.nowMin + 4) / 5 * 5 // round up to 5 minutes
+			day.From = (p.nowMin + 4) / 5 * 5
 		}
 		for _, s := range existing {
-			if s.OnDate == day.Date && s.Status == "done" { // finished sessions are history: keep them and respect them
+			if s.OnDate == day.Date && s.Status == "done" {
 				a, _ := ParseHHMM(s.StartTime)
 				b, _ := ParseHHMM(s.EndTime)
 				day.Blocked = append(day.Blocked, Interval{a, b})
@@ -188,7 +185,7 @@ func (h *Handler) generate(w http.ResponseWriter, r *http.Request, uid string) {
 		if t.Status == "done" {
 			continue
 		}
-		// Planned minutes inside this week will be replaced, so they do not count; elsewhere they do.
+
 		left := t.EstimatedMinutes - t.StudiedMinutes - t.PlannedOutside
 		if left > 0 {
 			jobs = append(jobs, Job{TopicID: t.ID, Priority: Score(h.scoreInput(t, now), now, h.weights).Score, RemainingMinutes: left})

@@ -1,14 +1,9 @@
--- Phase 6: PracticeLab foundation. A student's own question bank, practice sessions and attempts.
--- Every row is owned by a student (user_id) and composite foreign keys make the database itself
--- refuse a row that points at another student's subject, topic, question or session.
--- No questions are shipped: the bank contains only what the student types in.
-
 CREATE TABLE questions (
     id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id          uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     subject_id       uuid NOT NULL,
     topic_id         uuid,
-    department_id    uuid REFERENCES departments(id) ON DELETE SET NULL, -- copied from the workspace when created
+    department_id    uuid REFERENCES departments(id) ON DELETE SET NULL,
     unit             text CHECK (unit IS NULL OR char_length(unit) BETWEEN 1 AND 120),
     kind             text NOT NULL CHECK (kind IN ('mcq', 'numerical', 'short')),
     prompt           text NOT NULL CHECK (char_length(prompt) BETWEEN 1 AND 4000),
@@ -68,8 +63,6 @@ CREATE TABLE practice_sessions (
 );
 CREATE INDEX practice_sessions_user ON practice_sessions (user_id, created_at DESC);
 
--- The questions chosen for a session, fixed when it starts so later edits to the filters or the
--- bank cannot reshuffle a session in progress.
 CREATE TABLE practice_session_questions (
     session_id  uuid NOT NULL,
     user_id     uuid NOT NULL,
@@ -81,8 +74,6 @@ CREATE TABLE practice_session_questions (
     FOREIGN KEY (question_id, user_id) REFERENCES questions (id, user_id) ON DELETE CASCADE
 );
 
--- One graded answer per question per session. is_correct is decided when the answer is given, so
--- later edits to a question never rewrite history. Deleting a question deletes its attempts.
 CREATE TABLE question_attempts (
     id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id            uuid NOT NULL,
@@ -92,7 +83,7 @@ CREATE TABLE question_attempts (
     numeric_response   double precision,
     self_correct       boolean,
     is_correct         boolean NOT NULL,
-    seconds            integer CHECK (seconds IS NULL OR seconds BETWEEN 0 AND 7200), -- reported by the client, not verified
+    seconds            integer CHECK (seconds IS NULL OR seconds BETWEEN 0 AND 7200),
     created_at         timestamptz NOT NULL DEFAULT now(),
     UNIQUE (session_id, question_id),
     FOREIGN KEY (session_id, user_id) REFERENCES practice_sessions (id, user_id) ON DELETE CASCADE,

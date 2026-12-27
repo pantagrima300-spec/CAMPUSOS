@@ -80,7 +80,6 @@ func TestPlannerEndToEnd(t *testing.T) {
 		call(401, "GET", P(p), "", nil)
 	}
 
-	// --- subjects, a class, an exam and an assignment for A ---
 	mk := func(name string) string {
 		return str(call(201, "POST", "/academics/subjects", tokA, map[string]any{"name": name, "semester": 3}), "id")
 	}
@@ -89,7 +88,6 @@ func TestPlannerEndToEnd(t *testing.T) {
 	call(201, "POST", "/academics/exams", tokA, map[string]any{"subject_id": ds, "title": "Midterm", "kind": "midterm", "starts_at": time.Now().Add(5 * 24 * time.Hour).UTC().Format(time.RFC3339)})
 	call(201, "POST", "/academics/assignments", tokA, map[string]any{"subject_id": ds, "title": "Lab", "due_at": time.Now().Add(48 * time.Hour).UTC().Format(time.RFC3339)})
 
-	// --- topics: validation, import, duplicate handling, isolation ---
 	call(422, "POST", P("/topics"), tokA, map[string]any{"subject_id": ds, "title": "X", "difficulty": 9})
 	call(422, "POST", P("/topics"), tokA, map[string]any{"subject_id": ds, "title": " ", "difficulty": 3})
 	call(400, "POST", P("/topics"), tokA, map[string]any{"subject_id": ds, "title": "X", "bogus": 1})
@@ -109,7 +107,6 @@ func TestPlannerEndToEnd(t *testing.T) {
 	}
 	call(409, "POST", P("/topics"), tokA, map[string]any{"subject_id": ds, "title": "ARRAYS", "difficulty": 3, "estimated_minutes": 60})
 
-	// a topic in a subject with no exam or assignment, otherwise identical
 	osTopic := call(200, "POST", P("/topics"), tokA, map[string]any{"subject_id": osub, "title": "Arrays", "difficulty": 3, "estimated_minutes": 60})
 	if str(osTopic, "title") != "Arrays" {
 		t.Fatalf("topic: %v", osTopic)
@@ -129,7 +126,6 @@ func TestPlannerEndToEnd(t *testing.T) {
 		t.Fatalf("a topic with an exam and a deadline must outrank an identical one without: %v vs %v", dsScore, osScore)
 	}
 
-	// --- settings ---
 	plan0 := call(200, "POST", P("/plan/generate"), tokA, map[string]any{"week_start": "2026-01-05", "now_local": "2026-01-05T00:00"})
 	if plan0["needs_availability"] != true || len(plan0["sessions"].([]any)) != 0 {
 		t.Fatalf("without availability: %v", plan0)
@@ -150,7 +146,6 @@ func TestPlannerEndToEnd(t *testing.T) {
 		t.Fatal("B must not see A's availability")
 	}
 
-	// --- generate a plan for next Monday (everything is in the future) ---
 	today := time.Now()
 	monday := today.AddDate(0, 0, 1)
 	for monday.Weekday() != time.Monday {
@@ -214,12 +209,11 @@ func TestPlannerEndToEnd(t *testing.T) {
 			t.Fatalf("overlapping sessions: %+v %+v", ps[i-1], ps[i])
 		}
 	}
-	// The earliest slot goes to the highest-priority work, which is the subject with the exam and the deadline.
+
 	if ps[0].subject != ds {
 		t.Fatalf("first session should be for the highest-priority subject, got %+v", ps[0])
 	}
 
-	// Nothing is silently dropped: planned minutes + unscheduled minutes == estimated minutes of unfinished topics.
 	total := 0
 	for _, x := range list(call(200, "GET", P("/topics"), tokA, nil)) {
 		total += int(x.(map[string]any)["estimated_minutes"].(float64))
@@ -243,17 +237,15 @@ func TestPlannerEndToEnd(t *testing.T) {
 		t.Fatalf("this test needs more work than capacity to prove overflow is reported (total %d, planned %d)", total, planned)
 	}
 
-	// GET /plan returns the same sessions and still lists what did not fit
 	got := call(200, "GET", P("/plan?week_start="+week+"&now_local="+nowLocal), tokA, nil)
 	if len(got["sessions"].([]any)) != len(sessions) || len(got["unscheduled"].([]any)) == 0 {
 		t.Fatalf("GET /plan differs: %v", got)
 	}
-	// B has an empty plan
+
 	if n := len(call(200, "GET", P("/plan?week_start="+week+"&now_local="+nowLocal), tokB, nil)["sessions"].([]any)); n != 0 {
 		t.Fatal("B sees A's sessions")
 	}
 
-	// --- regenerating is idempotent ---
 	key := func(sl []sess) string {
 		var parts []string
 		for _, s := range sl {
@@ -267,7 +259,6 @@ func TestPlannerEndToEnd(t *testing.T) {
 		t.Fatalf("regenerating changed the plan:\n%s\n%s", key(ps), key(again2))
 	}
 
-	// --- completing a session updates progress; others cannot touch it ---
 	target := again2[0]
 	call(404, "PATCH", P("/sessions/"+target.id+"/status"), tokB, map[string]any{"status": "done"})
 	call(422, "PATCH", P("/sessions/"+target.id+"/status"), tokA, map[string]any{"status": "later"})
@@ -281,7 +272,7 @@ func TestPlannerEndToEnd(t *testing.T) {
 	if tp["status"] != "in_progress" || int(tp["studied_minutes"].(float64)) != target.minutes || tp["last_studied_on"] != target.date {
 		t.Fatalf("completing a session must record progress: %v", tp)
 	}
-	// after regeneration the completed session survives and the planned ones are rebuilt around it
+
 	after := parse(call(200, "POST", P("/plan/generate"), tokA, gen)["sessions"].([]any))
 	foundDone := false
 	for _, s := range after {
@@ -302,7 +293,6 @@ func TestPlannerEndToEnd(t *testing.T) {
 		}
 	}
 
-	// --- marking a topic done removes it from scheduling; deleting cascades ---
 	call(200, "PATCH", P("/topics/"+target.topic+"/status"), tokA, map[string]any{"status": "done"})
 	call(404, "PATCH", P("/topics/"+target.topic+"/status"), tokB, map[string]any{"status": "done"})
 	call(404, "DELETE", P("/topics/"+target.topic), tokB, nil)
@@ -312,7 +302,7 @@ func TestPlannerEndToEnd(t *testing.T) {
 			t.Fatal("deleting a topic must delete its sessions")
 		}
 	}
-	// deleting the subject removes everything beneath it
+
 	call(204, "DELETE", "/academics/subjects/"+ds, tokA, nil)
 	for _, x := range list(call(200, "GET", P("/topics"), tokA, nil)) {
 		if x.(map[string]any)["subject_id"] == ds {

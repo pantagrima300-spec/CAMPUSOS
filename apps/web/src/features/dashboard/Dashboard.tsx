@@ -32,7 +32,6 @@ function Stat({ to, icon: Ico, tone, label, value, note }: { to: string; icon: I
   );
 }
 
-/** The one thing worth doing next, chosen by a plain rule from the student's own data (no AI, no guesswork). */
 function nextUp(o: Overview | undefined): { kicker: string; title: string; body: string; cta: string; to: string } {
   if (!o || o.subject_count === 0)
     return { kicker: "Get started", title: "Set up your semester.", body: "Add your subjects first. Your timetable, deadlines, planner and attendance all build on them.", cta: "Add subjects", to: "/academics/subjects" };
