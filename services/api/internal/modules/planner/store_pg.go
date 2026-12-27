@@ -265,15 +265,21 @@ func (s *PGStore) ReplacePlanned(ctx context.Context, uid, start, end string, pl
 	return tx.Commit(ctx)
 }
 
-func (s *PGStore) SetSessionStatus(ctx context.Context, uid, id, status string) (Session, error) {
+func (s *PGStore) SetSessionStatus(ctx context.Context, uid, id, status, today string) (Session, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return Session{}, err
 	}
 	defer tx.Rollback(ctx)
 	var topicID, onDate string
-	err = tx.QueryRow(ctx, `UPDATE study_sessions SET status=$3 WHERE id=$2::uuid AND user_id=$1::uuid RETURNING topic_id::text, to_char(on_date,'YYYY-MM-DD')`, uid, id, status).Scan(&topicID, &onDate)
+	err = tx.QueryRow(ctx, `UPDATE study_sessions SET status=$3 WHERE id=$2::uuid AND user_id=$1::uuid AND ($3 <> 'done' OR on_date <= $4::date) RETURNING topic_id::text, to_char(on_date,'YYYY-MM-DD')`, uid, id, status, today).Scan(&topicID, &onDate)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) && status == "done" {
+			var exists bool
+			if qerr := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM study_sessions WHERE id=$2::uuid AND user_id=$1::uuid)`, uid, id).Scan(&exists); qerr == nil && exists {
+				return Session{}, ErrFutureSession
+			}
+		}
 		return Session{}, mapErr(err)
 	}
 	if status == "done" {

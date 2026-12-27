@@ -262,7 +262,15 @@ func TestPlannerEndToEnd(t *testing.T) {
 	target := again2[0]
 	call(404, "PATCH", P("/sessions/"+target.id+"/status"), tokB, map[string]any{"status": "done"})
 	call(422, "PATCH", P("/sessions/"+target.id+"/status"), tokA, map[string]any{"status": "later"})
-	call(200, "PATCH", P("/sessions/"+target.id+"/status"), tokA, map[string]any{"status": "done"})
+	td, perr := time.Parse("2006-01-02", target.date)
+	if perr != nil {
+		t.Fatal(perr)
+	}
+	dayBefore := td.AddDate(0, 0, -1).Format("2006-01-02") + "T23:30"
+	call(422, "PATCH", P("/sessions/"+target.id+"/status"), tokA, map[string]any{"status": "done", "now_local": dayBefore})
+	call(422, "PATCH", P("/sessions/"+target.id+"/status"), tokA, map[string]any{"status": "done", "now_local": "not-a-time"})
+	call(200, "PATCH", P("/sessions/"+target.id+"/status"), tokA, map[string]any{"status": "skipped", "now_local": dayBefore})
+	call(200, "PATCH", P("/sessions/"+target.id+"/status"), tokA, map[string]any{"status": "done", "now_local": target.date + "T00:05"})
 	var tp map[string]any
 	for _, x := range list(call(200, "GET", P("/topics"), tokA, nil)) {
 		if m := x.(map[string]any); m["id"] == target.topic {

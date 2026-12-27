@@ -325,6 +325,10 @@ The walkthrough left a test account (`walkthrough@example.test`) in the local de
 - No test covers the web refresh-cookie flow end to end through a real browser, nor CORS with credentials across origins.
 - The per-student cap on added catalog entries is checked before inserting, so two simultaneous requests can exceed it slightly.
 - Catalog entries added by students are visible to all students and are not moderated; a report and review mechanism is not built.
+- The Knowledge Graph screen exists on the web only; the mobile app has no knowledge-graph feature.
+- The mobile icons and splash image in `apps/mobile/assets` are the default Expo template artwork, not CampusOS branding.
+- Changing the email, changing the password and resetting a forgotten password are not implemented (the API only supports `PATCH /me` for the display name, and the web has no screen for it).
+- A study session dated after the student's local today cannot be marked done (API returns 422; the web and mobile buttons are disabled). Sessions of earlier days can still be marked done.
 
 ## Evolution Phase 2 (slice A): question kinds, marks, hints and collections
 

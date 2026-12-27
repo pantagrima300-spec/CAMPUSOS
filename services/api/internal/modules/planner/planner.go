@@ -16,9 +16,10 @@ import (
 )
 
 var (
-	ErrNotFound   = errors.New("not found")
-	ErrBadSubject = errors.New("subject does not belong to this student")
-	ErrDuplicate  = errors.New("duplicate")
+	ErrNotFound      = errors.New("not found")
+	ErrBadSubject    = errors.New("subject does not belong to this student")
+	ErrDuplicate     = errors.New("duplicate")
+	ErrFutureSession = errors.New("a session on a later day cannot be marked done")
 
 	topicStatuses   = map[string]bool{"not_started": true, "in_progress": true, "done": true}
 	sessionStatuses = map[string]bool{"planned": true, "done": true, "skipped": true}
@@ -121,7 +122,7 @@ type Store interface {
 	ClassIntervals(ctx context.Context, uid string) (map[int][]Interval, error)
 	SessionsInRange(ctx context.Context, uid, start, end string) ([]Session, error)
 	ReplacePlanned(ctx context.Context, uid, start, end string, placed []Placed) error
-	SetSessionStatus(ctx context.Context, uid, id, status string) (Session, error)
+	SetSessionStatus(ctx context.Context, uid, id, status, today string) (Session, error)
 }
 
 func (in *TopicInput) Normalise() {
@@ -257,6 +258,8 @@ func fail(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, httpx.NotFound("not found"))
 	case errors.Is(err, ErrBadSubject):
 		httpx.WriteError(w, httpx.Validation(map[string]string{"subject_id": "choose one of your subjects"}))
+	case errors.Is(err, ErrFutureSession):
+		httpx.WriteError(w, httpx.Validation(map[string]string{"status": "a session on a later day cannot be marked done yet"}))
 	case errors.Is(err, ErrDuplicate):
 		httpx.WriteError(w, httpx.Conflict("duplicate", "this subject already has a topic with that title"))
 	default:
@@ -474,7 +477,8 @@ func (h *Handler) setSessionStatus(w http.ResponseWriter, r *http.Request, uid s
 		return
 	}
 	var in struct {
-		Status string `json:"status"`
+		Status   string `json:"status"`
+		NowLocal string `json:"now_local"`
 	}
 	if err := httpx.DecodeJSON(w, r, &in); err != nil {
 		httpx.WriteError(w, err)
@@ -484,7 +488,16 @@ func (h *Handler) setSessionStatus(w http.ResponseWriter, r *http.Request, uid s
 		httpx.WriteError(w, httpx.Validation(map[string]string{"status": "must be planned, done or skipped"}))
 		return
 	}
-	s, err := h.store.SetSessionStatus(r.Context(), uid, id, in.Status)
+	today := h.now().UTC().AddDate(0, 0, 1).Format(fmtDate)
+	if in.NowLocal != "" {
+		nl, err := time.Parse("2006-01-02T15:04", in.NowLocal)
+		if err != nil {
+			httpx.WriteError(w, httpx.Validation(map[string]string{"now_local": "use the format YYYY-MM-DDTHH:MM"}))
+			return
+		}
+		today = nl.Format(fmtDate)
+	}
+	s, err := h.store.SetSessionStatus(r.Context(), uid, id, in.Status, today)
 	if err != nil {
 		fail(w, err)
 		return

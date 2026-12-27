@@ -33,6 +33,6 @@ export const getPlan = (week: string, signal?: AbortSignal): Promise<PlanView> =
   authedHttp(`${P}/plan?week_start=${week}&now_local=${encodeURIComponent(nowLocal())}`, planViewSchema, { signal });
 export const generatePlan = (week: string): Promise<PlanView> => authedHttp(`${P}/plan/generate`, planViewSchema, { method: "POST", body: { week_start: week, now_local: nowLocal() } });
 export const setSessionStatus = (id: string, status: StudySession["status"]): Promise<StudySession> =>
-  authedHttp(`${P}/sessions/${id}/status`, studySessionSchema, { method: "PATCH", body: { status } });
+  authedHttp(`${P}/sessions/${id}/status`, studySessionSchema, { method: "PATCH", body: { status, now_local: nowLocal() } });
 
 export { listOf };

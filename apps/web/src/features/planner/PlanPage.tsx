@@ -11,6 +11,7 @@ function SessionRow({ s, week }: { s: StudySession; week: string }) {
   const qc = useQueryClient();
   const set = useMutation({ mutationFn: (st: StudySession["status"]) => setSessionStatus(s.id, st), onSuccess: () => void qc.invalidateQueries({ queryKey: ["planner"] }) });
   const muted = s.status !== "planned";
+  const later = s.on_date > localDate();
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3" data-week={week}>
       <div className={muted ? "text-ink-muted" : ""}>
@@ -18,7 +19,7 @@ function SessionRow({ s, week }: { s: StudySession; week: string }) {
         <p className="text-sm text-ink-muted">{s.start_time}–{s.end_time} · {minutesLabel(s.minutes)} · {s.subject_name}{s.status !== "planned" ? ` · ${s.status}` : ""}</p>
       </div>
       <div className="flex gap-2">
-        {s.status !== "done" && <Button variant="secondary" disabled={set.isPending} onClick={() => set.mutate("done")} aria-label={`Mark ${s.topic_title} session done`}>Done</Button>}
+        {s.status !== "done" && <Button variant="secondary" disabled={set.isPending || later} title={later ? "You can mark a session done on its day" : undefined} onClick={() => set.mutate("done")} aria-label={`Mark ${s.topic_title} session done`}>Done</Button>}
         {s.status === "planned" && <Button variant="secondary" disabled={set.isPending} onClick={() => set.mutate("skipped")} aria-label={`Skip ${s.topic_title} session`}>Skip</Button>}
         {s.status !== "planned" && <Button variant="secondary" disabled={set.isPending} onClick={() => set.mutate("planned")} aria-label={`Undo ${s.topic_title} session`}>Undo</Button>}
       </div>

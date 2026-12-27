@@ -41,7 +41,7 @@ function SessionRow({ s, onChange }: { s: StudySession; onChange: (st: StudySess
         {s.status !== "planned" ? ` · ${s.status}` : ""}
       </Text>
       <View style={styles.actions}>
-        {s.status !== "done" && <Button title="Done" variant="secondary" onPress={() => onChange("done")} />}
+        {s.status !== "done" && <Button title={s.on_date > localDate() ? "Done (on the day)" : "Done"} variant="secondary" disabled={s.on_date > localDate()} onPress={() => onChange("done")} />}
         {s.status === "planned" && <Button title="Skip" variant="secondary" onPress={() => onChange("skipped")} />}
         {s.status !== "planned" && <Button title="Undo" variant="secondary" onPress={() => onChange("planned")} />}
       </View>

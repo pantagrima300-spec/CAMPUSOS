@@ -1,4 +1,4 @@
-import { mondayOf, localDate } from "@campusos/api-contracts";
+import { addDays, mondayOf, localDate } from "@campusos/api-contracts";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -168,6 +168,15 @@ describe("Plan", () => {
     expect(body.now_local).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
     await userEvent.click(screen.getByRole("button", { name: "Mark Binary trees session done" }));
     await waitFor(() => expect(api.count("PATCH /planner/sessions/s1/status")).toBe(1));
-    expect(api.calls.find((c) => c.key.startsWith("PATCH"))?.body).toEqual({ status: "done" });
+    expect(api.calls.find((c) => c.key.startsWith("PATCH"))?.body).toMatchObject({ status: "done", now_local: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/) });
+  });
+
+  it("does not let a session on a later day be marked done", async () => {
+    const later = { ...sess, on_date: addDays(monday, 7) };
+    mockApi({ ...base, "GET /planner/plan": () => ({ body: view({ sessions: [later] }) }) });
+    renderAt("/planner");
+    await userEvent.click(await screen.findByRole("button", { name: "Next week" }));
+    expect(await screen.findByRole("button", { name: "Mark Binary trees session done" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Skip Binary trees session" })).toBeEnabled();
   });
 });

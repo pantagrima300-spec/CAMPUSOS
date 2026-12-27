@@ -85,7 +85,7 @@ describe("Planner week", () => {
     expect(await screen.findByText("Binary trees")).toBeTruthy();
     expect(screen.getByText("the daily limit was reached")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Done" }));
-    await waitFor(() => expect(api.body("PATCH /planner/sessions/s1/status")).toEqual({ status: "done" }));
+    await waitFor(() => expect(api.body("PATCH /planner/sessions/s1/status")).toMatchObject({ status: "done", now_local: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/) }));
   });
 });
 
