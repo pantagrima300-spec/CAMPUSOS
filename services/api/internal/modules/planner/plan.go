@@ -179,6 +179,7 @@ func (h *Handler) generate(w http.ResponseWriter, r *http.Request, uid string) {
 
 	now := h.now().UTC()
 	titles := map[string]TopicState{}
+	position := map[string]int{}
 	var jobs []Job
 	for _, t := range states {
 		titles[t.ID] = t
@@ -188,7 +189,8 @@ func (h *Handler) generate(w http.ResponseWriter, r *http.Request, uid string) {
 
 		left := t.EstimatedMinutes - t.StudiedMinutes - t.PlannedOutside
 		if left > 0 {
-			jobs = append(jobs, Job{TopicID: t.ID, Priority: Score(h.scoreInput(t, now), now, h.weights).Score, RemainingMinutes: left})
+			jobs = append(jobs, Job{TopicID: t.ID, Priority: Score(h.scoreInput(t, now), now, h.weights).Score, RemainingMinutes: left, Order: position[t.SubjectID]})
+			position[t.SubjectID]++
 		}
 	}
 	res := Schedule(days, jobs, Settings{MaxMinutesPerDay: cfg.MaxMinutesPerDay, SessionMinutes: cfg.SessionMinutes, BreakMinutes: cfg.BreakMinutes})

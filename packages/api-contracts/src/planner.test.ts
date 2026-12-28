@@ -56,5 +56,6 @@ describe("helpers", () => {
   it("explainPriority names the main drivers, and says so when there are none", () => {
     expect(explainPriority({ score: 80, deadline: 100, exam: 90, difficulty: 50, incompletion: 100, revision: 0 })).toBe("Ranked high mainly because of a close deadline and an upcoming exam.");
     expect(explainPriority({ score: 3, deadline: 0, exam: 0, difficulty: 0, incompletion: 0, revision: 0 })).toMatch(/No deadline, exam or revision pressure/);
+    expect(explainPriority({ score: 25, deadline: 0, exam: 0, difficulty: 50, incompletion: 100, revision: 0 })).toBe("Its score comes mainly from not being finished and its difficulty.");
   });
 });

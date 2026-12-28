@@ -7,6 +7,8 @@ import { describeError } from "../../lib/forms";
 import { SubjectDot } from "../academics/shared";
 import { generatePlan, getPlan, keys, setSessionStatus } from "./api";
 
+const shortDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
 function SessionRow({ s, week }: { s: StudySession; week: string }) {
   const qc = useQueryClient();
   const set = useMutation({ mutationFn: (st: StudySession["status"]) => setSessionStatus(s.id, st), onSuccess: () => void qc.invalidateQueries({ queryKey: ["planner"] }) });
@@ -50,7 +52,7 @@ export function PlanPage() {
     <section aria-labelledby="plan-h" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 id="plan-h" className="text-lg font-semibold">Week of {week} <span className="text-sm font-normal text-ink-muted">to {end}</span></h2>
+          <h2 id="plan-h" className="text-lg font-semibold">Week of {shortDate(week)} <span className="text-sm font-normal text-ink-muted">to {shortDate(end)}</span></h2>
           <p className="text-sm text-ink-muted">Sessions fit around your classes and availability. Anything that does not fit is listed below.</p>
         </div>
         <div className="flex gap-2">
@@ -73,7 +75,9 @@ export function PlanPage() {
       <div><Button onClick={() => gen.mutate()} disabled={gen.isPending || !!plan?.needs_availability}>{plan?.sessions.length ? "Regenerate plan" : "Generate plan"}</Button>
         <span className="ml-3 text-xs text-ink-muted">Regenerating replaces planned sessions in this week. Sessions you completed stay.</span></div>
 
-      {plan && plan.sessions.length === 0 && !plan.needs_availability && <EmptyState>No sessions this week yet. Add topics, then generate a plan.</EmptyState>}
+      {plan && plan.sessions.length === 0 && !plan.needs_availability && (
+        <EmptyState>{plan.unscheduled.length > 0 ? "Nothing fits in this week's free time yet. The topics that did not fit are listed below." : "No sessions this week yet. Add topics, then generate a plan."}</EmptyState>
+      )}
 
       {WEEKDAYS.map((name, i) => {
         const date = addDays(week, i);
@@ -82,7 +86,7 @@ export function PlanPage() {
         const total = items.filter((s) => s.status !== "skipped").reduce((n, s) => n + s.minutes, 0);
         return (
           <div key={date}>
-            <h3 className="text-sm font-semibold text-ink-muted">{name} {date} <span className="font-normal">· {minutesLabel(total)}</span></h3>
+            <h3 className="text-sm font-semibold text-ink-muted">{name} {shortDate(date)} <span className="font-normal">· {minutesLabel(total)}</span></h3>
             <ul className="mt-1 space-y-2">{items.map((s) => <SessionRow key={s.id} s={s} week={week} />)}</ul>
           </div>
         );

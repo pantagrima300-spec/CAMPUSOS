@@ -203,13 +203,22 @@ func TestScheduleIsDeterministic(t *testing.T) {
 	days := func() []Day {
 		return []Day{day("2026-03-09", []Interval{{540, 900}}, nil), day("2026-03-10", []Interval{{540, 900}}, nil)}
 	}
-	jobs := []Job{{"b", 50, 120}, {"a", 50, 120}, {"c", 70, 60}}
+	jobs := []Job{{TopicID: "b", Priority: 50, RemainingMinutes: 120}, {TopicID: "a", Priority: 50, RemainingMinutes: 120}, {TopicID: "c", Priority: 70, RemainingMinutes: 60}}
 	first := Schedule(days(), jobs, DefaultSettings)
 	for i := 0; i < 20; i++ {
 		rev := []Job{jobs[2], jobs[1], jobs[0]}
 		if got := Schedule(days(), rev, DefaultSettings); !reflect.DeepEqual(first, got) {
 			t.Fatalf("output depends on input order:\n%+v\n%+v", first, got)
 		}
+	}
+}
+
+func TestScheduleKeepsSyllabusOrderOnTies(t *testing.T) {
+	days := []Day{day("2026-03-09", []Interval{{540, 600}}, nil)}
+	jobs := []Job{{TopicID: "z-intro", Priority: 25, RemainingMinutes: 50, Order: 0}, {TopicID: "a-graphs", Priority: 25, RemainingMinutes: 50, Order: 1}}
+	res := Schedule(days, jobs, DefaultSettings)
+	if len(res.Placed) != 1 || res.Placed[0].TopicID != "z-intro" {
+		t.Fatalf("the earlier syllabus topic must go first on equal priority: %+v", res.Placed)
 	}
 }
 
@@ -345,6 +354,14 @@ linked lists
 	}
 }
 
+func TestParseSyllabusDecimalNumbering(t *testing.T) {
+	got, skipped := ParseSyllabus("2.1 Trees (Binary, AVL)\nTrees (Binary, AVL)\n3.2.1. Heaps\n10 Questions to revise")
+	want := []string{"Trees (Binary, AVL)", "Heaps", "10 Questions to revise"}
+	if !reflect.DeepEqual(got, want) || skipped != 1 {
+		t.Fatalf("got %q skipped=%d, want %q skipped=1", got, skipped, want)
+	}
+}
+
 func TestParseSyllabusLimits(t *testing.T) {
 	long := make([]byte, 300)
 	for i := range long {
@@ -364,5 +381,16 @@ func TestParseSyllabusLimits(t *testing.T) {
 	}
 	if got, _ := ParseSyllabus("  \n\n \r\n"); len(got) != 0 {
 		t.Fatal("blank input yields no topics")
+	}
+}
+
+func TestSettingsSessionCannotExceedDailyLimit(t *testing.T) {
+	s := SettingsDTO{MaxMinutesPerDay: 30, SessionMinutes: 120, BreakMinutes: 10}
+	if s.Validate()["session_minutes"] == "" {
+		t.Fatal("a session longer than the daily limit must be rejected")
+	}
+	s.SessionMinutes = 30
+	if f := s.Validate(); len(f) != 0 {
+		t.Fatalf("session equal to the daily limit is fine: %v", f)
 	}
 }

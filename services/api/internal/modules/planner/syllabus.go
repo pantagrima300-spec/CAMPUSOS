@@ -12,7 +12,7 @@ const (
 	MaxImportBytes  = 64 << 10
 )
 
-var markerRe = regexp.MustCompile(`(?i)^\s*(?:(?:unit|module|chapter|topic|week|lecture)\s+(?:[ivxlc]+|\d+)\s*[:.\-–—]\s*|\(?\d+(?:\.\d+)*[.)]\s+|[-*•–—]\s+|\(?[a-z][.)]\s+)`)
+var markerRe = regexp.MustCompile(`(?i)^\s*(?:(?:unit|module|chapter|topic|week|lecture)\s+(?:[ivxlc]+|\d+)\s*[:.\-–—]\s*|\(?\d+(?:(?:\.\d+)+[.)]?|[.)])\s+|[-*•–—]\s+|\(?[a-z][.)]\s+)`)
 
 func ParseSyllabus(text string) (titles []string, skipped int) {
 	seen := map[string]bool{}
