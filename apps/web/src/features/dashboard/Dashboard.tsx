@@ -6,7 +6,6 @@ import { IconArrow, IconBook, IconCalendar, IconClock, IconCube, IconList, IconS
 import { Card, PageHeader } from "../../components/ui";
 import { fetchOverview, keys } from "../academics/api";
 import { MODULES } from "../roadmap/modules";
-import { ApiStatus } from "../status/ApiStatus";
 
 export function greeting(hour: number): string {
   return hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
@@ -156,12 +155,6 @@ export function Dashboard({ profile }: { profile: Profile }) {
           </ul>
         </Card>
       </div>
-
-      {import.meta.env.DEV && (
-        <div className="mt-5">
-          <ApiStatus />
-        </div>
-      )}
 
       {MODULES.some((m) => m.phase > 9) && <section aria-labelledby="modules-heading" className="mt-8 pb-4">
         <h2 id="modules-heading" className="text-lg font-extrabold">Coming next</h2>

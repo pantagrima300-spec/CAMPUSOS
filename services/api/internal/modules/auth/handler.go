@@ -32,6 +32,7 @@ func (h *Handler) Routes(strict func(http.Handler) http.Handler) http.Handler {
 	r.Post("/login", h.login)
 	r.Post("/refresh", h.refresh)
 	r.Post("/logout", h.logout)
+	r.With(h.RequireAuth).Post("/password", h.changePassword)
 	return r
 }
 
@@ -77,6 +78,26 @@ func (h *Handler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s, err := h.svc.Login(r.Context(), in.Email, in.Password)
+	h.respond(w, r, http.StatusOK, s, err)
+}
+
+type passwordChange struct {
+	CurrentPassword string `json:"current_password"`
+	NewPassword     string `json:"new_password"`
+}
+
+func (h *Handler) changePassword(w http.ResponseWriter, r *http.Request) {
+	uid, ok := UserID(r.Context())
+	if !ok {
+		httpx.WriteError(w, httpx.Unauthorized("authentication required"))
+		return
+	}
+	var in passwordChange
+	if err := httpx.DecodeJSON(w, r, &in); err != nil {
+		httpx.WriteError(w, err)
+		return
+	}
+	s, err := h.svc.ChangePassword(r.Context(), uid, in.CurrentPassword, in.NewPassword)
 	h.respond(w, r, http.StatusOK, s, err)
 }
 

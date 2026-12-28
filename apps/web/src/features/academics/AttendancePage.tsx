@@ -37,7 +37,7 @@ export function AttendancePage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 id="att-h" className="text-lg font-semibold">Attendance</h2>
-          <p className="text-sm text-ink-muted">Your own tally, one entry per subject per day. Cancelled classes are ignored. Your university&apos;s official record may differ.</p>
+          <p className="text-sm text-ink-muted">Your own tally. Mark a class from Today on the Overview tab, or a whole subject here. Cancelled classes are ignored. Your university&apos;s official record may differ.</p>
         </div>
         <div className="w-44"><Field label="Date" type="date" value={date} max={localDate()} onChange={(e) => setDate(e.target.value)} /></div>
       </div>

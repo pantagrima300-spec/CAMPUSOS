@@ -162,6 +162,41 @@ describe("Timetable", () => {
   });
 });
 
+describe("Timetable editing and per-class attendance", () => {
+  const slot = { id: "33333333-3333-4333-8333-333333333333", subject_id: SID, day_of_week: 1, start_time: "09:00", end_time: "09:50", room: null, kind: "lecture" };
+
+  it("edits a class in place instead of only allowing remove", async () => {
+    const api = mockApi({
+      ...base,
+      "GET /academics/subjects": () => ({ body: { items: [subject] } }),
+      "GET /academics/timetable": () => ({ body: { items: [slot] } }),
+      [`PUT /academics/timetable/${slot.id}`]: ({ body }) => ({ body: { id: slot.id, ...(body as object) } }),
+    });
+    renderAt("/academics/timetable");
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Data Structures on Monday at 09:00" }));
+    expect(screen.getByRole("heading", { name: "Edit class" })).toBeInTheDocument();
+    const ends = screen.getByLabelText("Ends");
+    await userEvent.clear(ends);
+    await userEvent.type(ends, "10:10");
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(api.count(`PUT /academics/timetable/${slot.id}`)).toBe(1));
+    expect(api.calls.find((c) => c.key === `PUT /academics/timetable/${slot.id}`)?.body).toMatchObject({ subject_id: SID, end_time: "10:10" });
+  });
+
+  it("marks a single class from Today's classes and sends which class it was", async () => {
+    const today = { ...slot, subject_name: "Data Structures", subject_colour: "#4f46e5", marked: null };
+    const api = mockApi({
+      ...base,
+      "GET /academics/overview": () => ({ body: { date: "2026-03-09", today_classes: [today], assignments: [], exams: [], attendance: [], subject_count: 1 } }),
+      "PUT /academics/attendance": ({ body }) => ({ body: { id: "r", ...(body as object) } }),
+    });
+    renderAt("/academics");
+    await userEvent.click(await screen.findByRole("button", { name: "Present: Data Structures at 09:00" }));
+    await waitFor(() => expect(api.count("PUT /academics/attendance")).toBe(1));
+    expect(api.calls.find((c) => c.key === "PUT /academics/attendance")?.body).toEqual({ subject_id: SID, on_date: "2026-03-09", status: "present", slot_id: slot.id });
+  });
+});
+
 describe("Assignments", () => {
   it("marks an assignment done through the status endpoint", async () => {
     const a = { id: "22222222-2222-4222-8222-222222222222", subject_id: SID, title: "Lab report", notes: null, due_at: "2099-01-01T10:00:00Z", status: "todo", completed_at: null };

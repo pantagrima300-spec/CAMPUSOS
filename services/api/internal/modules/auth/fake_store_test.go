@@ -106,6 +106,38 @@ func (f *fakeStore) RevokeRefreshToken(_ context.Context, hash []byte) error {
 	return nil
 }
 
+func (f *fakeStore) PasswordHashByID(_ context.Context, id string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if u, ok := f.users[id]; ok {
+		return u.PasswordHash, nil
+	}
+	return "", ErrNotFound
+}
+
+func (f *fakeStore) SetPassword(_ context.Context, id, hash string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	u, ok := f.users[id]
+	if !ok {
+		return ErrNotFound
+	}
+	u.PasswordHash = hash
+	f.users[id] = u
+	return nil
+}
+
+func (f *fakeStore) RevokeAllRefreshTokens(_ context.Context, userID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, t := range f.tokens {
+		if t.userID == userID {
+			t.revoked = true
+		}
+	}
+	return nil
+}
+
 func (f *fakeStore) Audit(_ context.Context, userID, action string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

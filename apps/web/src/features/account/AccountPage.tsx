@@ -1,9 +1,81 @@
-import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
 import { Button, Card, ErrorBanner, Field, PageHeader } from "../../components/ui";
 import { describeError } from "../../lib/forms";
 import { useAuth } from "../auth/AuthProvider";
-import { deleteAccount, exportData } from "./api";
+import { fetchProfile } from "../auth/auth";
+import { changePassword, deleteAccount, exportData, updateName } from "./api";
+
+function ProfileCard() {
+  const qc = useQueryClient();
+  const profile = useQuery({ queryKey: ["profile"], queryFn: ({ signal }) => fetchProfile(signal) });
+  const [name, setName] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const save = useMutation({
+    mutationFn: updateName,
+    onSuccess: () => {
+      setSaved(true);
+      setName(null);
+      void qc.invalidateQueries({ queryKey: ["profile"] });
+    },
+  });
+  const current = profile.data?.user.display_name ?? "";
+  const value = name ?? current;
+  const fe = describeError(save.error).fields;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setSaved(false);
+    if (value.trim() !== "") save.mutate(value.trim());
+  };
+  return (
+    <Card className="space-y-3">
+      <h2 className="text-lg font-extrabold">Your profile</h2>
+      <form onSubmit={submit} noValidate className="space-y-2">
+        <Field label="Name" value={value} maxLength={80} autoComplete="name" error={fe.display_name} onChange={(e) => { setName(e.target.value); setSaved(false); }} />
+        <p className="text-sm text-ink-muted">Email: {profile.data?.user.email ?? "..."} (changing your email is not available yet).</p>
+        {save.error && !fe.display_name && <ErrorBanner>{describeError(save.error).banner}</ErrorBanner>}
+        {saved && <p role="status" className="rounded-lg bg-ok-bg px-3 py-2 text-sm font-medium text-ok">Name saved.</p>}
+        <Button type="submit" disabled={save.isPending || value.trim() === "" || value.trim() === current}>Save name</Button>
+      </form>
+    </Card>
+  );
+}
+
+function PasswordCard() {
+  const [cur, setCur] = useState("");
+  const [next, setNext] = useState("");
+  const [done, setDone] = useState(false);
+  const change = useMutation({
+    mutationFn: () => changePassword(cur, next),
+    onSuccess: () => {
+      setCur("");
+      setNext("");
+      setDone(true);
+    },
+  });
+  const fe = describeError(change.error).fields;
+  return (
+    <Card className="space-y-3">
+      <h2 className="text-lg font-extrabold">Change password</h2>
+      <form
+        noValidate
+        className="space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setDone(false);
+          change.mutate();
+        }}
+      >
+        <Field label="Current password" type="password" autoComplete="current-password" value={cur} error={fe.current_password} onChange={(e) => setCur(e.target.value)} />
+        <Field label="New password" type="password" autoComplete="new-password" value={next} error={fe.new_password} onChange={(e) => setNext(e.target.value)} />
+        <p className="text-sm text-ink-muted">At least 8 characters. Other devices will be signed out.</p>
+        {change.error && !fe.current_password && !fe.new_password && <ErrorBanner>{describeError(change.error).banner}</ErrorBanner>}
+        {done && <p role="status" className="rounded-lg bg-ok-bg px-3 py-2 text-sm font-medium text-ok">Password changed.</p>}
+        <Button type="submit" disabled={change.isPending || cur === "" || next === ""}>{change.isPending ? "Saving..." : "Change password"}</Button>
+      </form>
+    </Card>
+  );
+}
 
 export function AccountPage() {
   const { signOut } = useAuth();
@@ -41,7 +113,10 @@ export function AccountPage() {
   }
   return (
     <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-7">
-      <PageHeader eyebrow="CampusOS / Account" title="Your data" subtitle="Take a copy of what CampusOS holds about you, or delete it." />
+      <PageHeader eyebrow="CampusOS / Account" title="Account" subtitle="Your name and password, a copy of your data, or deleting your account." />
+
+      <ProfileCard />
+      <PasswordCard />
 
       <Card className="space-y-3">
         <h2 className="text-lg font-extrabold">Download your data</h2>

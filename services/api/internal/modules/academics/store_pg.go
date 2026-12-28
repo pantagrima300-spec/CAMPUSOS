@@ -248,10 +248,15 @@ func (s *PGStore) ListAttendance(ctx Ctx, uid, subjectID, from, to string) ([]At
 
 func (s *PGStore) UpsertAttendance(ctx Ctx, uid string, in AttendanceInput) (AttendanceRecord, error) {
 	v, err := scanAttendance(s.pool.QueryRow(ctx,
-		`INSERT INTO attendance_records (user_id, subject_id, on_date, status)
-		 VALUES ($1::uuid, $2::uuid, $3::date, $4)
-		 ON CONFLICT (user_id, subject_id, on_date) DO UPDATE SET status = EXCLUDED.status
-		 RETURNING `+attendanceCols, uid, in.SubjectID, in.OnDate, in.Status))
+		`INSERT INTO attendance_records (user_id, subject_id, on_date, status, slot_id)
+		 SELECT $1::uuid, $2::uuid, $3::date, $4, $5::uuid
+		  WHERE $5::uuid IS NULL OR EXISTS (
+		        SELECT 1 FROM timetable_slots t
+		         WHERE t.id = $5::uuid AND t.user_id = $1::uuid AND t.subject_id = $2::uuid
+		           AND t.day_of_week = EXTRACT(ISODOW FROM $3::date)::int)
+		 ON CONFLICT (user_id, subject_id, on_date, (COALESCE(slot_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+		 DO UPDATE SET status = EXCLUDED.status
+		 RETURNING `+attendanceCols, uid, in.SubjectID, in.OnDate, in.Status, in.SlotID))
 	return v, mapErr(err)
 }
 
@@ -296,7 +301,11 @@ func (s *PGStore) Overview(ctx Ctx, uid string, day, now time.Time) (Overview, e
 		        t.room, t.kind, s.name, s.colour, a.status
 		   FROM timetable_slots t
 		   JOIN subjects s ON s.id = t.subject_id AND s.user_id = t.user_id
-		   LEFT JOIN attendance_records a ON a.subject_id = t.subject_id AND a.user_id = t.user_id AND a.on_date = $3::date
+		   LEFT JOIN LATERAL (
+		        SELECT x.status FROM attendance_records x
+		         WHERE x.user_id = t.user_id AND x.subject_id = t.subject_id AND x.on_date = $3::date
+		           AND (x.slot_id = t.id OR x.slot_id IS NULL)
+		         ORDER BY (x.slot_id IS NULL) LIMIT 1) a ON true
 		  WHERE t.user_id = $1::uuid AND t.day_of_week = $2
 		  ORDER BY t.start_time`, uid, dow, o.Date)
 	if err != nil {

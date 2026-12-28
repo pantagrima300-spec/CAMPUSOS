@@ -45,6 +45,7 @@ export const deleteSubject = (id: string): Promise<void> => authedHttp(`${P}/sub
 
 export const listSlots = async (signal?: AbortSignal): Promise<Slot[]> => (await authedHttp(`${P}/timetable`, listOf(slotSchema), { signal })).items;
 export const createSlot = (b: SlotInput): Promise<Slot> => authedHttp(`${P}/timetable`, slotSchema, { method: "POST", body: b });
+export const updateSlot = (idv: string, b: SlotInput): Promise<Slot> => authedHttp(`${P}/timetable/${idv}`, slotSchema, { method: "PUT", body: b });
 export const deleteSlot = (id: string): Promise<void> => authedHttp(`${P}/timetable/${id}`, null, { method: "DELETE" });
 
 export const listAssignments = async (signal?: AbortSignal): Promise<Assignment[]> =>

@@ -1,24 +1,36 @@
-import { SLOT_KINDS, WEEKDAYS, slotInputSchema, type Subject } from "@campusos/api-contracts";
+import { SLOT_KINDS, WEEKDAYS, slotInputSchema, type Slot, type SlotInput, type Subject } from "@campusos/api-contracts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Button, Card, ErrorBanner, Field, Select } from "../../components/ui";
 import { describeError, validate, type FieldErrors } from "../../lib/forms";
-import { createSlot, deleteSlot, keys, listSlots } from "./api";
+import { createSlot, deleteSlot, keys, listSlots, updateSlot } from "./api";
 import { NeedsSubjects, SubjectDot, SubjectSelect } from "./shared";
 
 const kindLabel = (k: string) => `${k[0]?.toUpperCase() ?? ""}${k.slice(1)}`;
 
-function SlotForm({ subjects }: { subjects: Subject[] }) {
+const BLANK = { subject_id: "", day: "1", start: "09:00", end: "09:50", room: "", kind: "lecture" };
+
+function SlotForm({ subjects, editing, onDone }: { subjects: Subject[]; editing: Slot | null; onDone: () => void }) {
   const qc = useQueryClient();
-  const [v, setV] = useState({ subject_id: "", day: "1", start: "09:00", end: "09:50", room: "", kind: "lecture" });
+  const [v, setV] = useState(
+    editing
+      ? { subject_id: editing.subject_id, day: String(editing.day_of_week), start: editing.start_time, end: editing.end_time, room: editing.room ?? "", kind: editing.kind }
+      : BLANK,
+  );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [banner, setBanner] = useState<string | null>(null);
+  const [added, setAdded] = useState<string | null>(null);
   const add = useMutation({
-    mutationFn: createSlot,
+    mutationFn: (b: SlotInput) => (editing ? updateSlot(editing.id, b) : createSlot(b)),
     onSuccess: () => {
       setErrors({});
       setBanner(null);
       void qc.invalidateQueries({ queryKey: ["academics"] });
+      if (editing) onDone();
+      else {
+        setV({ ...BLANK, subject_id: v.subject_id });
+        setAdded("Class added to your timetable.");
+      }
     },
     onError: (e) => {
       const d = describeError(e);
@@ -31,13 +43,15 @@ function SlotForm({ subjects }: { subjects: Subject[] }) {
     const r = validate(slotInputSchema, { subject_id: v.subject_id, day_of_week: Number(v.day), start_time: v.start, end_time: v.end, room: v.room, kind: v.kind });
     setErrors(r.errors ?? {});
     setBanner(null);
+    setAdded(null);
     if (r.data) add.mutate(r.data);
   };
   return (
     <Card>
-      <form onSubmit={submit} noValidate className="space-y-3" aria-label="Add class">
-        <h2 className="text-lg font-semibold">Add a class</h2>
+      <form onSubmit={submit} noValidate className="space-y-3" aria-label={editing ? "Edit class" : "Add class"}>
+        <h2 className="text-lg font-semibold">{editing ? "Edit class" : "Add a class"}</h2>
         {banner && <ErrorBanner>{banner}</ErrorBanner>}
+        {added && <p role="status" className="rounded-lg bg-ok-bg px-3 py-2 text-sm font-medium text-ok">{added}</p>}
         <SubjectSelect subjects={subjects} value={v.subject_id} onChange={(x) => setV({ ...v, subject_id: x })} error={errors.subject_id} />
         <Select label="Day" value={v.day} onChange={(e) => setV({ ...v, day: e.target.value })} error={errors.day_of_week}>
           {WEEKDAYS.map((d, i) => (
@@ -54,7 +68,10 @@ function SlotForm({ subjects }: { subjects: Subject[] }) {
             <option key={k} value={k}>{kindLabel(k)}</option>
           ))}
         </Select>
-        <Button type="submit" disabled={add.isPending}>Add class</Button>
+        <div className="flex gap-2">
+          <Button type="submit" disabled={add.isPending}>{editing ? "Save changes" : "Add class"}</Button>
+          {editing && <Button type="button" variant="secondary" onClick={onDone}>Cancel</Button>}
+        </div>
       </form>
     </Card>
   );
@@ -64,6 +81,7 @@ export function TimetablePage() {
   const qc = useQueryClient();
   const slots = useQuery({ queryKey: keys.slots, queryFn: ({ signal }) => listSlots(signal) });
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Slot | null>(null);
   const remove = useMutation({
     mutationFn: deleteSlot,
     onSuccess: () => {
@@ -105,6 +123,10 @@ export function TimetablePage() {
                                   {s.room ? ` · ${s.room}` : ""}
                                 </p>
                               </div>
+                              <div className="flex gap-2">
+                              <Button variant="secondary" aria-label={`Edit ${sub?.name ?? "class"} on ${day} at ${s.start_time}`} onClick={() => setEditing(s)}>
+                                Edit
+                              </Button>
                               <Button
                                 variant="secondary"
                                 aria-label={`Remove ${sub?.name ?? "class"} on ${day} at ${s.start_time}`}
@@ -114,6 +136,7 @@ export function TimetablePage() {
                               >
                                 Remove
                               </Button>
+                              </div>
                             </li>
                           );
                         })}
@@ -124,7 +147,7 @@ export function TimetablePage() {
                 {slots.data?.length === 0 && <p className="rounded-card border border-dashed border-line bg-surface px-4 py-6 text-center text-sm text-ink-muted">No classes yet. Add your weekly classes so Today knows what you have.</p>}
               </div>
             </section>
-            <SlotForm subjects={subjects} />
+            <SlotForm key={editing?.id ?? "new"} subjects={subjects} editing={editing} onDone={() => setEditing(null)} />
           </div>
         );
       }}

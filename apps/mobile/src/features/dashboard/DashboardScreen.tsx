@@ -1,38 +1,21 @@
-import type { HealthResponse } from "@campusos/api-contracts";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import { Button, Card, Heading, LinkButton, Screen, ThemeToggle } from "../../components/ui";
 import type { AppStackParams } from "../../navigation/types";
 import { makeStyles, radius, spacing, useTheme } from "../../theme";
-import { fetchHealth } from "../auth/auth";
 import { useAuth } from "../auth/AuthProvider";
 import { useProfile } from "../profile/ProfileProvider";
 
 const UPCOMING: readonly { name: string; summary: string; phase: number }[] = [];
-
-function useHealth() {
-  const [h, setH] = useState<HealthResponse | "error" | "loading">("loading");
-  const check = useCallback(() => {
-    setH("loading");
-    fetchHealth().then(setH).catch(() => setH("error"));
-  }, []);
-  useEffect(check, [check]);
-  return [h, check] as const;
-}
 
 export function DashboardScreen({ navigation }: NativeStackScreenProps<AppStackParams, "Dashboard">) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { signOut } = useAuth();
   const { profile } = useProfile();
-  const [health, recheck] = useHealth();
   const [signingOut, setSigningOut] = useState(false);
   const w = profile?.workspace;
-
-  const status =
-    health === "loading" ? "Checking server…" : health === "error" ? "Server unreachable" : health.status === "ok" ? "Server connected" : "Server reachable, database unavailable";
-  const bad = health === "error";
 
   return (
     <Screen>
@@ -124,14 +107,6 @@ export function DashboardScreen({ navigation }: NativeStackScreenProps<AppStackP
         <Text style={styles.cardTitle}>Career</Text>
         <Text style={styles.muted}>Track DSA practice, projects and the opportunities you are considering. Everything is entered by you.</Text>
         <Button title="Open Career" onPress={() => navigation.navigate("Career")} />
-      </Card>
-
-      <Card>
-        <Text style={styles.cardTitle}>System status</Text>
-        <View style={[styles.pill, { backgroundColor: bad ? colors.dangerBg : health === "loading" ? colors.warnBg : colors.okBg }]} accessibilityLiveRegion="polite">
-          <Text style={{ color: bad ? colors.danger : health === "loading" ? colors.warn : colors.ok, fontWeight: "600" }}>{status}</Text>
-        </View>
-        <Button title="Check again" variant="secondary" onPress={recheck} disabled={health === "loading"} />
       </Card>
 
       {UPCOMING.length > 0 && <Text style={styles.section}>Coming next</Text>}

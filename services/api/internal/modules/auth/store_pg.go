@@ -126,6 +126,25 @@ func (s *PGStore) RevokeRefreshToken(ctx context.Context, hash []byte) error {
 	return err
 }
 
+func (s *PGStore) PasswordHashByID(ctx context.Context, id string) (string, error) {
+	var h string
+	err := s.pool.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1::uuid AND deleted_at IS NULL`, id).Scan(&h)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return h, err
+}
+
+func (s *PGStore) SetPassword(ctx context.Context, id, passwordHash string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE users SET password_hash = $2 WHERE id = $1::uuid AND deleted_at IS NULL`, id, passwordHash)
+	return err
+}
+
+func (s *PGStore) RevokeAllRefreshTokens(ctx context.Context, userID string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1::uuid AND revoked_at IS NULL`, userID)
+	return err
+}
+
 func (s *PGStore) RecentLoginFailures(ctx context.Context, userID string, since time.Time) (int, error) {
 	var n int
 	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE user_id = $1::uuid AND action = 'login_failed' AND created_at >= $2`, userID, since).Scan(&n)

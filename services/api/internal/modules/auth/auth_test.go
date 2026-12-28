@@ -362,3 +362,50 @@ func TestCommonPasswordsAreRefused(t *testing.T) {
 		t.Errorf("good password refused: %s", m)
 	}
 }
+
+func TestChangePassword(t *testing.T) {
+	svc, st := newSvc(t)
+	ctx := context.Background()
+	reg, err := svc.Register(ctx, "a@b.co", "a-long-enough-password", "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid := reg.User.ID
+
+	for name, c := range map[string]struct{ cur, next, field string }{
+		"wrong current":   {"not-the-password-x", "another-long-password", "current_password"},
+		"empty current":   {"", "another-long-password", "current_password"},
+		"too short":       {"a-long-enough-password", "short", "new_password"},
+		"same as current": {"a-long-enough-password", "a-long-enough-password", "new_password"},
+		"too common":      {"a-long-enough-password", "password123", "new_password"},
+	} {
+		_, err := svc.ChangePassword(ctx, uid, c.cur, c.next)
+		he, ok := err.(*httpx.Error)
+		if !ok || he.Status != 422 || he.Fields[c.field] == "" {
+			t.Errorf("%s: want 422 on %s, got %v", name, c.field, err)
+		}
+	}
+	if _, err := svc.Login(ctx, "a@b.co", "a-long-enough-password"); err != nil {
+		t.Fatalf("a refused change must leave the old password working: %v", err)
+	}
+
+	sess, err := svc.ChangePassword(ctx, uid, "a-long-enough-password", "another-long-password")
+	if err != nil {
+		t.Fatalf("valid change failed: %v", err)
+	}
+	if sess.AccessToken == "" || sess.RefreshToken == "" {
+		t.Fatal("a successful change must return a fresh session")
+	}
+	if _, err := svc.Login(ctx, "a@b.co", "a-long-enough-password"); err == nil {
+		t.Fatal("old password must stop working")
+	}
+	if _, err := svc.Login(ctx, "a@b.co", "another-long-password"); err != nil {
+		t.Fatalf("new password must work: %v", err)
+	}
+	if _, err := svc.Refresh(ctx, reg.RefreshToken); err == nil {
+		t.Fatal("refresh tokens issued before the change must be revoked")
+	}
+	if !st.hasAudit("password_changed") {
+		t.Fatal("password change not audited")
+	}
+}

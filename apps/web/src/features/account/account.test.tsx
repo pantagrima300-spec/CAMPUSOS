@@ -29,6 +29,38 @@ afterEach(() => {
   setSession(null);
 });
 
+describe("Profile and password", () => {
+  it("saves a new name through PATCH /me", async () => {
+    const api = mockApi({ ...base, "PATCH /me": ({ body }) => ({ body: { ...profileMe, user: { ...profileMe.user, ...(body as object) } } }) });
+    renderAt("/account");
+    const name = await screen.findByLabelText("Name", undefined, T);
+    await userEvent.clear(name);
+    await userEvent.type(name, "Agrima P");
+    await userEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(api.count("PATCH /me")).toBe(1));
+    expect(api.calls.find((c) => c.key === "PATCH /me")?.body).toEqual({ display_name: "Agrima P" });
+  }, 20000);
+
+  it("changes the password and shows a wrong current password next to its field", async () => {
+    let n = 0;
+    const api = mockApi({
+      ...base,
+      "POST /auth/password": () =>
+        ++n === 1
+          ? { status: 422, body: { error: { code: "validation_failed", message: "invalid", fields: { current_password: "is not correct" } } } }
+          : { body: session() },
+    });
+    renderAt("/account");
+    await userEvent.type(await screen.findByLabelText("Current password", undefined, T), "wrong-one-here");
+    await userEvent.type(screen.getByLabelText("New password"), "a-better-password-9");
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+    expect(await screen.findByText("Is not correct", undefined, T)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Change password" }));
+    expect(await screen.findByText("Password changed.", undefined, T)).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.key === "POST /auth/password")[1]?.body).toEqual({ current_password: "wrong-one-here", new_password: "a-better-password-9" });
+  }, 20000);
+});
+
 describe("Your data", () => {
   it("makes deletion deliberate: nothing is sent until the password is entered and confirmed", async () => {
     const api = mockApi({ ...base, "DELETE /me": () => ({ status: 200, body: { deleted: true, rooms_handed_over: 1, rooms_deleted: 0, statement: "Your account and study data were deleted." } }) });

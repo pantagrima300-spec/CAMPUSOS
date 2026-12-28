@@ -48,6 +48,10 @@ type Store interface {
 	Audit(ctx context.Context, userID, action string)
 
 	RecentLoginFailures(ctx context.Context, userID string, since time.Time) (int, error)
+
+	PasswordHashByID(ctx context.Context, id string) (string, error)
+	SetPassword(ctx context.Context, id, passwordHash string) error
+	RevokeAllRefreshTokens(ctx context.Context, userID string) error
 }
 
 type Session struct {
@@ -188,6 +192,66 @@ func (s *Service) Login(ctx context.Context, email, password string) (Session, e
 	}
 	s.store.Audit(ctx, u.ID, "login")
 	return s.newSession(ctx, u.User)
+}
+
+func (s *Service) ChangePassword(ctx context.Context, userID, current, next string) (Session, error) {
+	fields := map[string]string{}
+	if current == "" || len(current) > 1024 {
+		fields["current_password"] = "enter your current password"
+	}
+	if m := ValidatePassword(next); m != "" {
+		fields["new_password"] = m
+	} else if next == current {
+		fields["new_password"] = "must be different from your current password"
+	}
+	if len(fields) > 0 {
+		return Session{}, httpx.Validation(fields)
+	}
+	failures, err := s.store.RecentLoginFailures(ctx, userID, s.now().Add(-loginFailureWindow))
+	if err != nil {
+		return Session{}, err
+	}
+	if failures >= maxLoginFailures {
+		s.store.Audit(ctx, userID, "password_change_throttled")
+		return Session{}, errTooManyAttempts
+	}
+	hash, err := s.store.PasswordHashByID(ctx, userID)
+	if errors.Is(err, ErrNotFound) {
+		return Session{}, httpx.Unauthorized("invalid session")
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	match, err := VerifyPassword(current, hash)
+	if err != nil || !match {
+		s.store.Audit(ctx, userID, "login_failed")
+		return Session{}, httpx.Validation(map[string]string{"current_password": "is not correct"})
+	}
+	if s.pwned != nil {
+		if n, err := s.pwned.Count(ctx, next); err != nil {
+			if s.log != nil {
+				s.log.Warn("breached-password check skipped", "err", err.Error())
+			}
+		} else if n > 0 {
+			return Session{}, httpx.Validation(map[string]string{"new_password": "has appeared in a known data breach; choose a different one"})
+		}
+	}
+	newHash, err := HashPassword(next)
+	if err != nil {
+		return Session{}, err
+	}
+	if err := s.store.SetPassword(ctx, userID, newHash); err != nil {
+		return Session{}, err
+	}
+	if err := s.store.RevokeAllRefreshTokens(ctx, userID); err != nil {
+		return Session{}, err
+	}
+	s.store.Audit(ctx, userID, "password_changed")
+	u, err := s.store.UserByID(ctx, userID)
+	if err != nil {
+		return Session{}, err
+	}
+	return s.newSession(ctx, u)
 }
 
 func (s *Service) Refresh(ctx context.Context, raw string) (Session, error) {

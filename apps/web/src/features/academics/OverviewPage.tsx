@@ -1,12 +1,17 @@
 import { describeStanding } from "@campusos/api-contracts";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { Card, EmptyState, ErrorBanner } from "../../components/ui";
-import { fetchOverview, keys } from "./api";
+import { Button, Card, EmptyState, ErrorBanner } from "../../components/ui";
+import { fetchOverview, keys, markAttendance } from "./api";
 import { SubjectDot, formatDateTime } from "./shared";
 
 export function OverviewPage() {
+  const qc = useQueryClient();
   const q = useQuery({ queryKey: keys.overview, queryFn: ({ signal }) => fetchOverview(signal) });
+  const mark = useMutation({
+    mutationFn: markAttendance,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["academics"] }),
+  });
   if (q.isPending) return <p role="status" className="text-ink-muted">Loading…</p>;
   if (q.isError) return <ErrorBanner>We could not load your overview. Please refresh the page.</ErrorBanner>;
   const o = q.data;
@@ -31,9 +36,24 @@ export function OverviewPage() {
         ) : (
           <ul className="mt-2 space-y-2">
             {o.today_classes.map((c) => (
-              <li key={c.id} className="flex items-center justify-between gap-2 text-sm">
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="flex items-center gap-2"><SubjectDot colour={c.subject_colour} />{c.start_time} {c.subject_name}{c.room ? ` · ${c.room}` : ""}</span>
-                <span className="text-xs text-ink-muted">{c.marked ?? "not marked"}</span>
+                <span className="flex items-center gap-1" role="group" aria-label={`Mark ${c.subject_name} at ${c.start_time}`}>
+                  {(["present", "absent"] as const).map((st) => (
+                    <Button
+                      key={st}
+                      variant="secondary"
+                      className="!px-2.5 !py-1 text-xs"
+                      aria-pressed={c.marked === st}
+                      aria-label={`${st[0]?.toUpperCase()}${st.slice(1)}: ${c.subject_name} at ${c.start_time}`}
+                      disabled={mark.isPending}
+                      onClick={() => mark.mutate({ subject_id: c.subject_id, on_date: o.date, status: st, slot_id: c.id })}
+                    >
+                      {st[0]?.toUpperCase()}{st.slice(1)}
+                    </Button>
+                  ))}
+                  {!c.marked && <span className="ml-1 text-xs text-ink-muted">not marked</span>}
+                </span>
               </li>
             ))}
           </ul>

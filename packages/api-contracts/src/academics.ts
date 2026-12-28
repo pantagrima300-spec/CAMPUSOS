@@ -76,6 +76,7 @@ export const attendanceInputSchema = z.object({
   subject_id: id,
   on_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD"),
   status: z.enum(ATTENDANCE_STATUSES),
+  slot_id: id.optional(),
 });
 export type AttendanceInput = z.infer<typeof attendanceInputSchema>;
 

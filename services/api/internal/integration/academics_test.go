@@ -151,6 +151,22 @@ func TestAcademicsEndToEnd(t *testing.T) {
 	expect(422, "PUT", "/attendance", tokA, map[string]any{"subject_id": idA, "on_date": "2099-01-01", "status": "present"})
 	expect(404, "DELETE", "/attendance/"+str(rec, "id"), tokB, nil)
 
+	monday := "2026-03-16"
+	classRec := expect(200, "PUT", "/attendance", tokA, map[string]any{"subject_id": idA, "on_date": monday, "status": "present", "slot_id": slotID})
+	otherRec := expect(200, "PUT", "/attendance", tokA, map[string]any{"subject_id": idA, "on_date": monday, "status": "absent"})
+	if str(classRec, "id") == str(otherRec, "id") {
+		t.Fatalf("a class entry and a whole-day entry must be separate records")
+	}
+	again := expect(200, "PUT", "/attendance", tokA, map[string]any{"subject_id": idA, "on_date": monday, "status": "absent", "slot_id": slotID})
+	if str(again, "id") != str(classRec, "id") {
+		t.Fatalf("marking the same class twice must update, not add")
+	}
+	expect(404, "PUT", "/attendance", tokA, map[string]any{"subject_id": idA, "on_date": "2026-03-17", "status": "present", "slot_id": slotID})
+	expect(422, "PUT", "/attendance", tokA, map[string]any{"subject_id": idA, "on_date": monday, "status": "present", "slot_id": "nope"})
+	expect(404, "PUT", "/attendance", tokB, map[string]any{"subject_id": idB, "on_date": monday, "status": "present", "slot_id": slotID})
+	expect(204, "DELETE", "/attendance/"+str(classRec, "id"), tokA, nil)
+	expect(204, "DELETE", "/attendance/"+str(otherRec, "id"), tokA, nil)
+
 	sums := list(expect(200, "GET", "/attendance/summary", tokA, nil))
 	if len(sums) != 1 {
 		t.Fatalf("summary rows: %v", sums)

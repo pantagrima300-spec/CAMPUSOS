@@ -130,9 +130,10 @@ type AttendanceRecord struct {
 }
 
 type AttendanceInput struct {
-	SubjectID string `json:"subject_id"`
-	OnDate    string `json:"on_date"`
-	Status    string `json:"status"`
+	SubjectID string  `json:"subject_id"`
+	OnDate    string  `json:"on_date"`
+	Status    string  `json:"status"`
+	SlotID    *string `json:"slot_id,omitempty"`
 }
 
 func trimmed(s string) string { return strings.TrimSpace(s) }
@@ -327,6 +328,9 @@ func (in AttendanceInput) Validate(now time.Time) map[string]string {
 	}
 	if !attendanceStatuses[in.Status] {
 		f["status"] = "must be present, absent or cancelled"
+	}
+	if in.SlotID != nil && !catalog.IsUUID(*in.SlotID) {
+		f["slot_id"] = "choose a class from your timetable"
 	}
 	return f
 }
