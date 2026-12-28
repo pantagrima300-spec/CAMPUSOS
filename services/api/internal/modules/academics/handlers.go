@@ -69,8 +69,24 @@ func (h *Handler) createSlot(w http.ResponseWriter, r *http.Request, uid string)
 	if !decode(w, r, &in, (*SlotInput).Normalise, SlotInput.Validate) {
 		return
 	}
+	if !h.noClash(w, r, uid, "", in) {
+		return
+	}
 	v, err := h.store.CreateSlot(r.Context(), uid, in)
 	one(w, http.StatusCreated, v, err)
+}
+
+func (h *Handler) noClash(w http.ResponseWriter, r *http.Request, uid, skipID string, in SlotInput) bool {
+	existing, err := h.store.ListSlots(r.Context(), uid)
+	if err != nil {
+		fail(w, err)
+		return false
+	}
+	if c, ok := Clash(existing, in, skipID); ok {
+		httpx.WriteError(w, httpx.Validation(map[string]string{"start_time": "clashes with another class that day (" + c.StartTime + "–" + c.EndTime + ")"}))
+		return false
+	}
+	return true
 }
 
 func (h *Handler) updateSlot(w http.ResponseWriter, r *http.Request, uid string) {
@@ -80,6 +96,9 @@ func (h *Handler) updateSlot(w http.ResponseWriter, r *http.Request, uid string)
 	}
 	var in SlotInput
 	if !decode(w, r, &in, (*SlotInput).Normalise, SlotInput.Validate) {
+		return
+	}
+	if !h.noClash(w, r, uid, id, in) {
 		return
 	}
 	v, err := h.store.UpdateSlot(r.Context(), uid, id, in)

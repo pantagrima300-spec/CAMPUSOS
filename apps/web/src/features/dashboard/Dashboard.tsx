@@ -44,6 +44,9 @@ function nextUp(o: Overview | undefined): { kicker: string; title: string; body:
   if (first) return { kicker: "Next up", title: `${first.label} ${when(first.at)}.`, body: "Plan study time for it, or ask the assistant about your notes.", cta: "Open planner", to: "/planner" };
   const overdue = o.assignments.filter((a) => new Date(a.due_at).getTime() < now).length;
   if (overdue > 0) return { kicker: "Needs attention", title: `${overdue} assignment${overdue > 1 ? "s are" : " is"} overdue.`, body: "Mark finished ones as done, or move the date if it changed.", cta: "Open assignments", to: "/academics/assignments" };
+  const low = o.attendance.filter((s) => s.status === "below");
+  if (low.length > 0)
+    return { kicker: "Needs attention", title: low.length === 1 ? `${low[0]?.name} attendance is below your target.` : `${low.length} subjects are below your attendance target.`, body: "Check which classes you can still attend to get back on track.", cta: "Open attendance", to: "/academics/attendance" };
   return { kicker: "All clear", title: "Nothing due soon.", body: "A good time to get ahead: turn a syllabus into topics and a weekly plan.", cta: "Open planner", to: "/planner" };
 }
 
@@ -84,10 +87,10 @@ export function Dashboard({ profile }: { profile: Profile }) {
       </section>
 
       <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat to="/academics/subjects" icon={IconBook} tone="bg-[#eee9ff] text-[#6037c4] dark:bg-[#342750] dark:text-[#d6c8ff]" label="Active subjects" value={o ? String(o.subject_count).padStart(2, "0") : "–"} note={w ? `Semester ${w.semester}` : "Your subjects"} />
-        <Stat to="/academics/timetable" icon={IconClock} tone="bg-[#e8f2ff] text-[#2459b2] dark:bg-[#1a2c4a] dark:text-[#a9cdff]" label="Classes today" value={o ? String(o.today_classes.length).padStart(2, "0") : "–"} note="From your timetable" />
-        <Stat to="/academics/assignments" icon={IconList} tone="bg-[#fff0e5] text-[#a74719] dark:bg-[#3a2616] dark:text-[#fdba74]" label="Due soon" value={o ? String(o.assignments.length).padStart(2, "0") : "–"} note="Assignments, next 14 days" />
-        <Stat to="/academics/exams" icon={IconTarget} tone="bg-[#e3f6ef] text-[#187553] dark:bg-[#12332e] dark:text-[#5eead4]" label="Exams" value={o ? String(o.exams.length).padStart(2, "0") : "–"} note="Next 30 days" />
+        <Stat to="/academics/subjects" icon={IconBook} tone="bg-[#eee9ff] text-[#6037c4] dark:bg-[#342750] dark:text-[#d6c8ff]" label="Active subjects" value={o ? String(o.subject_count) : "–"} note={w ? `Semester ${w.semester}` : "Your subjects"} />
+        <Stat to="/academics/timetable" icon={IconClock} tone="bg-[#e8f2ff] text-[#2459b2] dark:bg-[#1a2c4a] dark:text-[#a9cdff]" label="Classes today" value={o ? String(o.today_classes.length) : "–"} note="From your timetable" />
+        <Stat to="/academics/assignments" icon={IconList} tone="bg-[#fff0e5] text-[#a74719] dark:bg-[#3a2616] dark:text-[#fdba74]" label="Due soon" value={o ? String(o.assignments.length) : "–"} note="Assignments, next 14 days" />
+        <Stat to="/academics/exams" icon={IconTarget} tone="bg-[#e3f6ef] text-[#187553] dark:bg-[#12332e] dark:text-[#5eead4]" label="Exams" value={o ? String(o.exams.length) : "–"} note="Next 30 days" />
       </div>
       {q.isError && <p role="alert" className="mt-3 rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">We could not load your overview. Subjects and deadlines will appear once it loads.</p>}
 
@@ -154,9 +157,11 @@ export function Dashboard({ profile }: { profile: Profile }) {
         </Card>
       </div>
 
-      <div className="mt-5">
-        <ApiStatus />
-      </div>
+      {import.meta.env.DEV && (
+        <div className="mt-5">
+          <ApiStatus />
+        </div>
+      )}
 
       {MODULES.some((m) => m.phase > 9) && <section aria-labelledby="modules-heading" className="mt-8 pb-4">
         <h2 id="modules-heading" className="text-lg font-extrabold">Coming next</h2>

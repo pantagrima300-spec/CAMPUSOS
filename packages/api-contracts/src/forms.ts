@@ -47,7 +47,11 @@ export function describeStanding(s: AttendanceSummary): string {
       ? `Below your ${s.target}% target, and it cannot be reached with future classes.`
       : `Below your ${s.target}% target. Attending the next ${s.must_attend} ${s.must_attend === 1 ? "class" : "classes"} in a row gets you back to it.`;
   }
-  if (s.status === "at_edge") return `At your ${s.target}% target. Missing the next class would drop you below it.`;
+  if (s.status === "at_edge") {
+    return s.percent !== null && s.percent > s.target
+      ? `Above your ${s.target}% target, but missing the next class would drop you below it.`
+      : `At your ${s.target}% target. Missing the next class would drop you below it.`;
+  }
   return `You can miss ${s.can_miss} more ${s.can_miss === 1 ? "class" : "classes"} and stay at or above ${s.target}%.`;
 }
 

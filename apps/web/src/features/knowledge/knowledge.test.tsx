@@ -91,7 +91,7 @@ describe("Knowledge graph", () => {
     await userEvent.selectOptions(within(form).getByLabelText("This item"), "Pointers");
     await userEvent.selectOptions(within(form).getByLabelText("That item"), "Arrays");
     await userEvent.click(within(form).getByRole("button", { name: "Add relationship" }));
-    expect(await screen.findByText("this relationship would create a cycle")).toBeInTheDocument();
+    expect(await screen.findByText("This relationship would create a cycle")).toBeInTheDocument();
   });
 
   it("is guarded: a student with no subjects is sent to add one", async () => {

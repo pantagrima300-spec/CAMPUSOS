@@ -23,7 +23,7 @@ export const subjectInputSchema = z.object({
   name: z.string().trim().min(1, "Enter a name").max(120, "Use at most 120 characters"),
   code: optionalText(24),
   semester: z.number().int("Whole number").min(1, "Choose a semester").max(24, "At most 24"),
-  credits: z.number().min(0).max(40, "At most 40").nullable(),
+  credits: z.number().min(0, "Cannot be negative").max(40, "At most 40").nullable(),
   colour: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a hex colour such as #4f46e5"),
   attendance_target: z.number().int("Whole number").min(1, "At least 1").max(100, "At most 100"),
 });
@@ -59,7 +59,7 @@ export const examInputSchema = z
     title: z.string().trim().min(1, "Enter a title").max(200, "Use at most 200 characters"),
     kind: z.enum(EXAM_KINDS),
     starts_at: z.string().datetime({ offset: true, message: "Enter a date and time" }),
-    duration_minutes: z.number().int().min(1).max(1440).nullable(),
+    duration_minutes: z.number().int("Whole minutes").min(1, "At least 1 minute").max(1440, "At most 1440 minutes").nullable(),
     location: optionalText(120),
     syllabus_notes: optionalText(4000),
     max_marks: z.number().positive("Must be greater than 0").nullable(),

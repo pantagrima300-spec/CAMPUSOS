@@ -6,6 +6,8 @@ import { describeError, validate, type FieldErrors } from "../../lib/forms";
 import { createSlot, deleteSlot, keys, listSlots } from "./api";
 import { NeedsSubjects, SubjectDot, SubjectSelect } from "./shared";
 
+const kindLabel = (k: string) => `${k[0]?.toUpperCase() ?? ""}${k.slice(1)}`;
+
 function SlotForm({ subjects }: { subjects: Subject[] }) {
   const qc = useQueryClient();
   const [v, setV] = useState({ subject_id: "", day: "1", start: "09:00", end: "09:50", room: "", kind: "lecture" });
@@ -49,7 +51,7 @@ function SlotForm({ subjects }: { subjects: Subject[] }) {
         <Field label="Room (optional)" value={v.room} onChange={(e) => setV({ ...v, room: e.target.value })} error={errors.room} maxLength={60} />
         <Select label="Type" value={v.kind} onChange={(e) => setV({ ...v, kind: e.target.value })} error={errors.kind}>
           {SLOT_KINDS.map((k) => (
-            <option key={k} value={k}>{k[0]?.toUpperCase()}{k.slice(1)}</option>
+            <option key={k} value={k}>{kindLabel(k)}</option>
           ))}
         </Select>
         <Button type="submit" disabled={add.isPending}>Add class</Button>
@@ -61,7 +63,15 @@ function SlotForm({ subjects }: { subjects: Subject[] }) {
 export function TimetablePage() {
   const qc = useQueryClient();
   const slots = useQuery({ queryKey: keys.slots, queryFn: ({ signal }) => listSlots(signal) });
-  const remove = useMutation({ mutationFn: deleteSlot, onSuccess: () => void qc.invalidateQueries({ queryKey: ["academics"] }) });
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const remove = useMutation({
+    mutationFn: deleteSlot,
+    onSuccess: () => {
+      setRemoveError(null);
+      void qc.invalidateQueries({ queryKey: ["academics"] });
+    },
+    onError: () => setRemoveError("We could not remove that class. Please try again."),
+  });
 
   return (
     <NeedsSubjects>
@@ -72,6 +82,7 @@ export function TimetablePage() {
             <section aria-labelledby="week-h">
               <h2 id="week-h" className="text-lg font-semibold">Your week</h2>
               {slots.isError && <ErrorBanner>We could not load your timetable.</ErrorBanner>}
+              {removeError && <ErrorBanner>{removeError}</ErrorBanner>}
               <div className="mt-3 space-y-4">
                 {WEEKDAYS.map((day, i) => {
                   const items = (slots.data ?? []).filter((s) => s.day_of_week === i + 1);
@@ -90,11 +101,17 @@ export function TimetablePage() {
                                   {sub?.name ?? "Subject"}
                                 </p>
                                 <p className="text-sm text-ink-muted">
-                                  {s.start_time}–{s.end_time} · {s.kind}
+                                  {s.start_time}–{s.end_time} · {kindLabel(s.kind)}
                                   {s.room ? ` · ${s.room}` : ""}
                                 </p>
                               </div>
-                              <Button variant="secondary" aria-label={`Remove ${sub?.name ?? "class"} on ${day} at ${s.start_time}`} onClick={() => remove.mutate(s.id)}>
+                              <Button
+                                variant="secondary"
+                                aria-label={`Remove ${sub?.name ?? "class"} on ${day} at ${s.start_time}`}
+                                onClick={() => {
+                                  if (window.confirm(`Remove ${sub?.name ?? "this class"} on ${day} at ${s.start_time}?`)) remove.mutate(s.id);
+                                }}
+                              >
                                 Remove
                               </Button>
                             </li>
