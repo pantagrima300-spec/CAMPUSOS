@@ -48,6 +48,9 @@ export const settingsSchema = z
     windows: z.array(windowSchema).max(50),
   })
   .superRefine((s, ctx) => {
+    if (s.session_minutes > s.max_minutes_per_day) {
+      ctx.addIssue({ code: "custom", path: ["session_minutes"], message: "Cannot be longer than your daily limit" });
+    }
     const byDay = new Map<number, Window[]>();
     for (const w of s.windows) byDay.set(w.day_of_week, [...(byDay.get(w.day_of_week) ?? []), w]);
     for (const ws of byDay.values()) {
@@ -157,10 +160,11 @@ export function explainPriority(p: Priority): string {
   const parts: [string, number][] = [
     ["a close deadline", p.deadline * 0.3],
     ["an upcoming exam", p.exam * 0.25],
-    ["high difficulty", p.difficulty * 0.2],
+    [p.difficulty >= 70 ? "high difficulty" : "its difficulty", p.difficulty * 0.2],
     ["not being finished", p.incompletion * 0.15],
     ["needing revision", p.revision * 0.1],
   ];
   const top = parts.filter(([, v]) => v >= 5).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([n]) => n);
-  return top.length === 0 ? "No deadline, exam or revision pressure; ranked by difficulty and progress only." : `Ranked high mainly because of ${top.join(" and ")}.`;
+  if (top.length === 0) return "No deadline, exam or revision pressure; ranked by difficulty and progress only.";
+  return p.score >= 50 ? `Ranked high mainly because of ${top.join(" and ")}.` : `Its score comes mainly from ${top.join(" and ")}.`;
 }
