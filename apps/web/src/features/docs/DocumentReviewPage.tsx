@@ -167,8 +167,8 @@ export function DocumentReviewPage() {
   if (list.isPending) return <p role="status" className="text-sm text-muted">Loading…</p>;
   if (list.isError) return <ErrorBanner>Could not load your documents.</ErrorBanner>;
   return (
-    <div className="space-y-4">
-      <PageHeader eyebrow="Learning" title="Document review" subtitle="Check what CampusOS found in your uploaded documents. Nothing is used elsewhere until you confirm it." />
+    <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-7">
+      <PageHeader eyebrow="CampusOS / Learning" title="Document review" subtitle="Check what CampusOS found in your uploaded documents. Nothing is used elsewhere until you confirm it." />
       <Card>
         <h2 className="text-lg font-extrabold">Your documents</h2>
         {list.data.items.length === 0 ? (
@@ -189,6 +189,6 @@ export function DocumentReviewPage() {
         )}
       </Card>
       {selected && <Detail key={selected} id={selected} />}
-    </div>
+    </main>
   );
 }

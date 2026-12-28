@@ -85,6 +85,7 @@ const TABS: Item[] = [
 ];
 
 const QUICK: { to: string; label: string }[] = [
+  { to: "/academics/attendance", label: "Mark attendance" },
   { to: "/academics/assignments", label: "Add an assignment" },
   { to: "/planner/topics", label: "Add a study topic" },
   { to: "/assistant", label: "Upload notes and ask a question" },

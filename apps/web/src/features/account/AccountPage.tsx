@@ -40,8 +40,8 @@ export function AccountPage() {
     );
   }
   return (
-    <div className="space-y-4">
-      <PageHeader eyebrow="Account" title="Your data" subtitle="Take a copy of what CampusOS holds about you, or delete it." />
+    <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-7">
+      <PageHeader eyebrow="CampusOS / Account" title="Your data" subtitle="Take a copy of what CampusOS holds about you, or delete it." />
 
       <Card className="space-y-3">
         <h2 className="text-lg font-extrabold">Download your data</h2>
@@ -83,6 +83,6 @@ export function AccountPage() {
           </form>
         )}
       </Card>
-    </div>
+    </main>
   );
 }
