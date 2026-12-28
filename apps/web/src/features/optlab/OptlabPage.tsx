@@ -284,8 +284,8 @@ export function OptlabPage() {
   const items = history.data?.items ?? [];
 
   return (
-    <div className="space-y-4">
-      <PageHeader eyebrow="Learning" title="Optimisation Research Lab" subtitle="Compare scheduling algorithms on generated study weeks. This is an experiment bench, not advice about your own plan." />
+    <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-7">
+      <PageHeader eyebrow="CampusOS / Learning" title="Optimisation Research Lab" subtitle="Compare scheduling algorithms on generated study weeks. This is an experiment bench, not advice about your own plan." />
       <Card>
         <p className="text-sm">{meta.data.statement}</p>
         <p className="mt-1 text-xs text-muted">Engine version {meta.data.engine_version}. No real student data is used.</p>
@@ -313,6 +313,6 @@ export function OptlabPage() {
       </Card>
 
       {selected && <ExperimentView key={selected} id={selected} onDeleted={() => setSelected(null)} />}
-    </div>
+    </main>
   );
 }

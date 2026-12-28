@@ -13,14 +13,20 @@ export function SubjectsPage({ defaultSemester }: { defaultSemester: number }) {
   const qc = useQueryClient();
   const subjects = useSubjects();
   const [editing, setEditing] = useState<Subject | null>(null);
-  const [v, setV] = useState({ ...blank, semester: String(defaultSemester), colour: PALETTE[(subjects.data?.length ?? 0) % PALETTE.length] ?? blank.colour });
+  const [v, setV] = useState({ ...blank, semester: String(defaultSemester) });
+  const [picked, setPicked] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [banner, setBanner] = useState<string | null>(null);
 
-  const nextColour = () => PALETTE[(subjects.data?.length ?? 0) % PALETTE.length] ?? blank.colour;
+  const nextColour = () => {
+    const used = new Set((subjects.data ?? []).map((s) => s.colour.toLowerCase()));
+    return PALETTE.find((c) => !used.has(c)) ?? PALETTE[(subjects.data?.length ?? 0) % PALETTE.length] ?? blank.colour;
+  };
+  const colour = editing || picked ? v.colour : nextColour();
   const reset = () => {
     setEditing(null);
-    setV({ ...blank, semester: String(defaultSemester), colour: nextColour() });
+    setPicked(false);
+    setV({ ...blank, semester: String(defaultSemester) });
     setErrors({});
   };
   const done = () => {
@@ -47,7 +53,7 @@ export function SubjectsPage({ defaultSemester }: { defaultSemester: number }) {
       code: v.code,
       semester: Number(v.semester),
       credits: numOrNull(v.credits),
-      colour: v.colour,
+      colour,
       attendance_target: Number(v.target),
     });
     setErrors(r.errors ?? {});
@@ -109,7 +115,7 @@ export function SubjectsPage({ defaultSemester }: { defaultSemester: number }) {
             <Field label="Credits" type="number" step="0.5" value={v.credits} onChange={set("credits")} error={errors.credits} />
           </div>
           <Field label="Attendance target (%)" type="number" inputMode="numeric" value={v.target} onChange={set("target")} error={errors.attendance_target} hint="Your own goal. Many courses ask for 75%; check your handbook." />
-          <Field label="Colour" type="color" value={v.colour} onChange={set("colour")} error={errors.colour} className="mt-1 block h-10 w-full cursor-pointer rounded-lg border border-line bg-surface p-1" />
+          <Field label="Colour" type="color" value={colour} onChange={(e) => { setPicked(true); set("colour")(e); }} error={errors.colour} className="mt-1 block h-10 w-full cursor-pointer rounded-lg border border-line bg-surface p-1" />
           <div className="flex gap-2">
             <Button type="submit" disabled={save.isPending}>{editing ? "Save changes" : "Add subject"}</Button>
             {editing && <Button type="button" variant="secondary" onClick={reset}>Cancel</Button>}

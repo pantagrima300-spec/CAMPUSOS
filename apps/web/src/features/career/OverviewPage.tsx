@@ -107,7 +107,7 @@ function Body({ r }: { r: CareerOverview }) {
           <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
             {r.dsa.topics.map((t) => (
               <li key={t.topic} className="text-sm">
-                <div className="flex justify-between"><Link className="font-semibold hover:underline" to={`/career/dsa?topic=${t.topic}`}>{topicLabel(t.topic)}</Link><span className="text-muted">{t.solved} solved of {t.total}</span></div>
+                <div className="flex justify-between"><Link className="font-semibold hover:underline" to={`/career/dsa?topic=${t.topic}`}>{topicLabel(t.topic)}</Link><span className="text-muted">{t.solved} of {DSA_TARGET_PER_TOPIC} solved{t.total > t.solved ? ` · ${t.total} tracked` : ""}</span></div>
                 <div className="mt-1 h-1.5 rounded-full bg-soft" aria-hidden="true"><div className="h-1.5 rounded-full bg-brand-600" style={{ width: `${Math.min(100, (t.solved / DSA_TARGET_PER_TOPIC) * 100)}%` }} /></div>
               </li>
             ))}

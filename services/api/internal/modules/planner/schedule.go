@@ -24,6 +24,7 @@ type Job struct {
 	TopicID          string
 	Priority         float64
 	RemainingMinutes int
+	Order            int
 }
 
 type Day struct {
@@ -133,6 +134,9 @@ func Schedule(days []Day, jobs []Job, s Settings) Result {
 	sort.SliceStable(ordered, func(i, j int) bool {
 		if ordered[i].Priority != ordered[j].Priority {
 			return ordered[i].Priority > ordered[j].Priority
+		}
+		if ordered[i].Order != ordered[j].Order {
+			return ordered[i].Order < ordered[j].Order
 		}
 		return ordered[i].TopicID < ordered[j].TopicID
 	})

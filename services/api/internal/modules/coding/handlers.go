@@ -100,7 +100,7 @@ func pathID(w http.ResponseWriter, r *http.Request) (string, bool) {
 
 func (h *Handler) languages(ctx context.Context) ([]Language, string) {
 	if h.opt.Runner == nil {
-		return []Language{}, "Code execution is not configured on this server, so nothing can be run or judged."
+		return []Language{}, "The code runner is not configured on this server, so nothing can be run or judged."
 	}
 	c, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()

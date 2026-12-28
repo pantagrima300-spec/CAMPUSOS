@@ -335,14 +335,15 @@ func (s *PGStore) Overview(ctx Ctx, uid string, day, now time.Time) (Overview, e
 		return o, err
 	}
 
-	rows, err = s.pool.Query(ctx, countsSQL, uid, s.currentSemester(ctx, uid))
+	sem := s.currentSemester(ctx, uid)
+	rows, err = s.pool.Query(ctx, countsSQL, uid, sem)
 	if err != nil {
 		return o, err
 	}
 	if o.Attendance, err = collect(rows, scanCounts); err != nil {
 		return o, err
 	}
-	err = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM subjects WHERE user_id=$1::uuid`, uid).Scan(&o.Subjects)
+	err = s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM subjects WHERE user_id=$1::uuid AND ($2 = 0 OR semester = $2)`, uid, sem).Scan(&o.Subjects)
 	return o, err
 }
 

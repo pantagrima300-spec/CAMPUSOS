@@ -218,6 +218,18 @@ func (in SlotInput) Validate() map[string]string {
 	return f
 }
 
+func Clash(existing []Slot, in SlotInput, skipID string) (Slot, bool) {
+	for _, s := range existing {
+		if s.ID == skipID || s.DayOfWeek != in.DayOfWeek {
+			continue
+		}
+		if in.StartTime < s.EndTime && s.StartTime < in.EndTime {
+			return s, true
+		}
+	}
+	return Slot{}, false
+}
+
 func (in *AssignmentInput) Normalise() {
 	in.Title = trimmed(in.Title)
 	in.Notes = NormaliseOptional(in.Notes)

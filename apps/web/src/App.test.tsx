@@ -67,6 +67,20 @@ describe("route guards", () => {
     expect(screen.getByText(/Not an official university record/)).toBeInTheDocument();
   });
 
+  it("flags low attendance on the dashboard instead of saying all clear", async () => {
+    const low = { subject_id: "s", name: "DBMS", colour: "#4f46e5", target: 75, present: 0, absent: 1, cancelled: 0, percent: 0, status: "below", can_miss: 0, must_attend: 3 };
+    mockApi({
+      "POST /auth/refresh": () => ({ body: session() }),
+      "GET /me": () => ({ body: profileWithWorkspace }),
+      "GET /academics/overview": () => ({ body: { date: "2026-12-26", today_classes: [], assignments: [], exams: [], attendance: [low], subject_count: 3 } }),
+      "GET /health": () => ({ body: { status: "ok", version: "t" } }),
+    });
+    renderApp("/");
+    expect(await screen.findByRole("heading", { name: "DBMS attendance is below your target." })).toBeInTheDocument();
+    expect(screen.queryByText("Nothing due soon.")).toBeNull();
+    expect(screen.getByRole("link", { name: /Active subjects 3/ })).toBeInTheDocument();
+  });
+
   it("keeps signed-in users out of the login page", async () => {
     mockApi({
       "POST /auth/refresh": () => ({ body: session() }),
@@ -97,7 +111,7 @@ describe("sign in", () => {
     await userEvent.type(await screen.findByLabelText("Email"), "sam@example.com");
     await userEvent.type(screen.getByLabelText("Password"), "wrong-password");
     await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("invalid email or password");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password");
   });
 
   it("signs in and lands on the dashboard", async () => {

@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -108,6 +109,10 @@ func TestAcademicsEndToEnd(t *testing.T) {
 		t.Fatalf("slot: %v", slot)
 	}
 	slotID := str(slot, "id")
+	if clash := expect(422, "POST", "/timetable", tokA, map[string]any{"subject_id": idA, "day_of_week": 1, "start_time": "09:30", "end_time": "10:20"}); !strings.Contains(fmt.Sprint(clash), "clashes") {
+		t.Fatalf("overlapping class must be refused: %v", clash)
+	}
+	expect(200, "PUT", "/timetable/"+slotID, tokA, map[string]any{"subject_id": idA, "day_of_week": 1, "start_time": "09:00", "end_time": "09:55", "room": "B-204"})
 	expect(404, "PUT", "/timetable/"+slotID, tokB, map[string]any{"subject_id": idB, "day_of_week": 2, "start_time": "09:00", "end_time": "10:00"})
 	if n := len(list(expect(200, "GET", "/timetable", tokB, nil))); n != 0 {
 		t.Fatalf("B sees %d of A's slots", n)

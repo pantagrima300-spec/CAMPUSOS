@@ -177,6 +177,9 @@ func (s SettingsDTO) Validate() map[string]string {
 	if s.BreakMinutes < 0 || s.BreakMinutes > 60 {
 		f["break_minutes"] = "must be between 0 and 60"
 	}
+	if len(f) == 0 && s.SessionMinutes > s.MaxMinutesPerDay {
+		f["session_minutes"] = "cannot be longer than your daily limit"
+	}
 	if len(s.Windows) > 50 {
 		f["windows"] = "at most 50 windows"
 		return f
