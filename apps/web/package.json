@@ -1,6 +1,8 @@
 {
   "name": "@campusos/web",
   "private": true,
+  "license": "MIT",
+  "author": "Agrima Pant",
   "version": "0.0.0",
   "type": "module",
   "scripts": {

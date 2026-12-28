@@ -3,6 +3,8 @@
   "version": "0.0.0",
   "main": "index.ts",
   "private": true,
+  "license": "MIT",
+  "author": "Agrima Pant",
   "dependencies": {
     "@campusos/api-contracts": "*",
     "@react-navigation/native": "^7.5.5",

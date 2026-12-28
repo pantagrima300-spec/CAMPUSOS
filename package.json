@@ -1,6 +1,8 @@
 {
   "name": "campusos",
   "private": true,
+  "license": "MIT",
+  "author": "Agrima Pant",
   "description": "CampusOS monorepo: student-first academic workspace (web, mobile, Go API).",
   "workspaces": [
     "apps/web",
