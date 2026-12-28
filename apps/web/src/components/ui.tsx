@@ -57,7 +57,7 @@ export const Field = forwardRef<HTMLInputElement, FieldProps>(function Field({ l
 export function ErrorBanner({ children }: { children: ReactNode }) {
   return (
     <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">
-      {children}
+      {typeof children === "string" ? children.charAt(0).toUpperCase() + children.slice(1) : children}
     </p>
   );
 }

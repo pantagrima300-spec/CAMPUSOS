@@ -186,3 +186,28 @@ func TestAttendanceInputValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestClash(t *testing.T) {
+	existing := []Slot{
+		{ID: "a", DayOfWeek: 1, StartTime: "09:00", EndTime: "09:50"},
+		{ID: "b", DayOfWeek: 1, StartTime: "11:00", EndTime: "11:50"},
+	}
+	for name, c := range map[string]struct {
+		in     SlotInput
+		skip   string
+		clash  bool
+		withID string
+	}{
+		"exact duplicate":      {SlotInput{DayOfWeek: 1, StartTime: "09:00", EndTime: "09:50"}, "", true, "a"},
+		"partial overlap":      {SlotInput{DayOfWeek: 1, StartTime: "09:30", EndTime: "10:20"}, "", true, "a"},
+		"inside another":       {SlotInput{DayOfWeek: 1, StartTime: "11:10", EndTime: "11:20"}, "", true, "b"},
+		"back to back is fine": {SlotInput{DayOfWeek: 1, StartTime: "09:50", EndTime: "10:40"}, "", false, ""},
+		"other day is fine":    {SlotInput{DayOfWeek: 2, StartTime: "09:00", EndTime: "09:50"}, "", false, ""},
+		"editing itself":       {SlotInput{DayOfWeek: 1, StartTime: "09:10", EndTime: "09:50"}, "a", false, ""},
+	} {
+		got, ok := Clash(existing, c.in, c.skip)
+		if ok != c.clash || got.ID != c.withID {
+			t.Errorf("%s: got clash=%v with %q, want %v with %q", name, ok, got.ID, c.clash, c.withID)
+		}
+	}
+}

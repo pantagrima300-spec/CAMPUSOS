@@ -75,6 +75,20 @@ describe("Subjects", () => {
     expect(sent).toMatchObject({ name: "Data Structures", semester: 4, code: null, credits: null, attendance_target: 75 });
   });
 
+  it("suggests a colour no other subject uses yet", async () => {
+    const api = mockApi({
+      ...base,
+      "GET /academics/subjects": () => ({ body: { items: [subject] } }),
+      "POST /academics/subjects": () => ({ status: 201, body: { ...subject, id: "x", name: "Networks" } }),
+    });
+    renderAt("/academics/subjects");
+    await screen.findByText("Data Structures");
+    await userEvent.type(screen.getByLabelText("Name"), "Networks");
+    await userEvent.click(screen.getByRole("button", { name: "Add subject" }));
+    await waitFor(() => expect(api.count("POST /academics/subjects")).toBe(1));
+    expect(api.calls.find((c) => c.key === "POST /academics/subjects")?.body).toMatchObject({ name: "Networks", colour: "#0891b2" });
+  });
+
   it("shows a server-side field error next to the field", async () => {
     mockApi({
       ...base,
@@ -84,7 +98,7 @@ describe("Subjects", () => {
     renderAt("/academics/subjects");
     await userEvent.type(await screen.findByLabelText("Name"), "Algorithms");
     await userEvent.click(screen.getByRole("button", { name: "Add subject" }));
-    expect(await screen.findByText("you already have this subject in that semester")).toBeInTheDocument();
+    expect(await screen.findByText("You already have this subject in that semester")).toBeInTheDocument();
   });
 });
 
@@ -109,6 +123,42 @@ describe("Timetable", () => {
     await userEvent.click(screen.getByRole("button", { name: "Add class" }));
     expect(await screen.findByText("Must be after the start time")).toBeInTheDocument();
     expect(api.count("POST /academics/timetable")).toBe(0);
+  });
+
+  it("shows a clash reported by the server next to the start time", async () => {
+    mockApi({
+      ...base,
+      "GET /academics/subjects": () => ({ body: { items: [subject] } }),
+      "GET /academics/timetable": () => ({ body: { items: [] } }),
+      "POST /academics/timetable": () => ({
+        status: 422,
+        body: { error: { code: "validation_failed", message: "some fields are invalid", fields: { start_time: "clashes with another class that day (09:00–09:50)" } } },
+      }),
+    });
+    renderAt("/academics/timetable");
+    await userEvent.selectOptions(await screen.findByLabelText("Subject"), SID);
+    await userEvent.click(screen.getByRole("button", { name: "Add class" }));
+    expect(await screen.findByText("Clashes with another class that day (09:00–09:50)")).toBeInTheDocument();
+  });
+
+  it("asks before removing a class and only deletes after a yes", async () => {
+    const slot = { id: "33333333-3333-4333-8333-333333333333", subject_id: SID, day_of_week: 1, start_time: "09:00", end_time: "09:50", room: null, kind: "lecture" };
+    const api = mockApi({
+      ...base,
+      "GET /academics/subjects": () => ({ body: { items: [subject] } }),
+      "GET /academics/timetable": () => ({ body: { items: [slot] } }),
+      [`DELETE /academics/timetable/${slot.id}`]: () => ({ status: 204 }),
+    });
+    const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
+    vi.stubGlobal("confirm", confirm);
+    renderAt("/academics/timetable");
+    expect(await screen.findByText(/09:00–09:50 · Lecture/)).toBeInTheDocument();
+    const remove = screen.getByRole("button", { name: "Remove Data Structures on Monday at 09:00" });
+    await userEvent.click(remove);
+    expect(api.count(`DELETE /academics/timetable/${slot.id}`)).toBe(0);
+    await userEvent.click(remove);
+    await waitFor(() => expect(api.count(`DELETE /academics/timetable/${slot.id}`)).toBe(1));
+    expect(confirm).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -155,6 +205,7 @@ describe("describeStanding", () => {
     expect(describeStanding(s({ status: "safe", can_miss: 1 }))).toBe("You can miss 1 more class and stay at or above 75%.");
     expect(describeStanding(s({ status: "safe", can_miss: 3 }))).toMatch(/3 more classes/);
     expect(describeStanding(s({ status: "at_edge" }))).toMatch(/Missing the next class would drop/);
+    expect(describeStanding(s({ status: "at_edge", present: 1, percent: 100 }))).toBe("Above your 75% target, but missing the next class would drop you below it.");
     expect(describeStanding(s({ status: "below", must_attend: 4 }))).toMatch(/next 4 classes in a row/);
     expect(describeStanding(s({ status: "below", must_attend: null, target: 100 }))).toMatch(/cannot be reached/);
   });

@@ -356,7 +356,7 @@ describe("AI Study Assistant", () => {
       renderAt("/assistant");
       const box = await screen.findByLabelText("Your question", undefined, { timeout: 5000 });
       await userEvent.type(box, "keep me{Enter}");
-      expect(await screen.findByText("the AI provider is busy; try again in a minute", undefined, { timeout: 5000 })).toBeInTheDocument();
+      expect(await screen.findByText("The AI provider is busy; try again in a minute", undefined, { timeout: 5000 })).toBeInTheDocument();
       expect(box).toHaveValue("keep me");
       expect(screen.queryByLabelText("Answer in progress")).not.toBeInTheDocument();
     });

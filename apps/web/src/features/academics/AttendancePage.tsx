@@ -2,6 +2,7 @@ import { describeStanding, formatPercent, localDate, type AttendanceSummary } fr
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button, Card, EmptyState, ErrorBanner, Field } from "../../components/ui";
+import { describeError } from "../../lib/forms";
 import { attendanceSummary, keys, markAttendance } from "./api";
 import { SubjectDot } from "./shared";
 
@@ -24,7 +25,11 @@ export function AttendancePage() {
       setError(null);
       void qc.invalidateQueries({ queryKey: ["academics"] });
     },
-    onError: (e) => setError(e instanceof Error ? e.message : "Could not save."),
+    onError: (e) => {
+      const d = describeError(e);
+      if (d.fields.on_date) setError(`Check the date: ${d.fields.on_date.toLowerCase()}.`);
+      else setError(d.banner ?? Object.values(d.fields)[0] ?? "Could not save.");
+    },
   });
 
   return (
