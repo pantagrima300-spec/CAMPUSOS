@@ -255,9 +255,9 @@ function CodingTab() {
 export function DiagnosisPage() {
   const [tab, setTab] = useState<"practice" | "coding">("practice");
   return (
-    <div className="space-y-4">
+    <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-7">
       <PageHeader
-        eyebrow="Learning"
+        eyebrow="CampusOS / Learning"
         title="Mistake Review"
         subtitle="Likely causes of your wrong answers, from rules over your own history. These are hypotheses, not verdicts."
       />
@@ -269,6 +269,6 @@ export function DiagnosisPage() {
         ))}
       </div>
       {tab === "practice" ? <PracticeTab /> : <CodingTab />}
-    </div>
+    </main>
   );
 }

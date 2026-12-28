@@ -129,7 +129,7 @@ export default function App() {
       </Route>
       <Route path="/documents" element={<Protected requireWorkspace render={() => <DocumentReviewPage />} />} />
       <Route path="/profile/learning" element={<Protected requireWorkspace render={() => <LearningPage />} />} />
-      <Route path="/account" element={<Protected requireWorkspace={false} render={() => <AccountPage />} />} />
+      <Route path="/account" element={<Protected requireWorkspace={false} render={(p) => (p.workspace ? <AppShell profile={p}><AccountPage /></AppShell> : <AccountPage />)} />} />
       <Route path="/mistakes" element={<Protected requireWorkspace render={() => <DiagnosisPage />} />} />
       <Route path="/optlab" element={<Protected requireWorkspace render={() => <OptlabPage />} />} />
       <Route path="/coding" element={<Protected requireWorkspace render={() => <CodingLayout />} />}>

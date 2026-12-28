@@ -220,8 +220,8 @@ export function LearningPage() {
   const p = q.data;
   const how = (...keysWanted: string[]) => p.metrics.filter((m) => keysWanted.includes(m.key));
   return (
-    <div className="space-y-4">
-      <PageHeader eyebrow="Learning" title="Learning profile" subtitle={`Your last ${p.window_days} days, from what you entered in CampusOS. Not official, and not a prediction.`} />
+    <main className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6 lg:px-7">
+      <PageHeader eyebrow="CampusOS / Learning" title="Learning profile" subtitle={`Your last ${p.window_days} days, from what you entered in CampusOS. Not official, and not a prediction.`} />
       <Card><p className="text-sm">{p.statement}</p></Card>
 
       <Suggestions how={how("revision.suggestions")} />
@@ -313,6 +313,6 @@ export function LearningPage() {
       </Section>
 
       <Sharing />
-    </div>
+    </main>
   );
 }
