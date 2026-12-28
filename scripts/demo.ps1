@@ -108,7 +108,7 @@ if (-not (Wait-Http "http://localhost:$ApiPort/readyz" 60)) {
 $env:API_PROXY_TARGET = "http://localhost:$ApiPort"
 $web = Start-Process -FilePath 'cmd.exe' -WorkingDirectory $root -WindowStyle Hidden -PassThru `
   -RedirectStandardOutput (Join-Path $state 'web.cmd.log') -RedirectStandardError (Join-Path $state 'web.cmd.err.log') `
-  -ArgumentList '/c', "npm run dev -w @campusos/web -- --port $WebPort --strictPort --bypass-lock > .demo\web.log 2>&1"
+  -ArgumentList '/c', "npm run dev -w @campusos/web -- --host :: --port $WebPort --strictPort --bypass-lock > .demo\web.log 2>&1"
 Set-Content (Join-Path $state 'web.pid') $web.Id
 Say "Starting the website on port $WebPort..."
 if (-not (Wait-Http "http://localhost:$WebPort/" 60)) {
